@@ -60,9 +60,7 @@ sealed class Overlay
     public Follower follower; public Yarn yarn; public PowerLayer power;
     public volatile bool HasYarn;
     /// Self-test only: replaces the real mouse, and sees every finished frame.
-    public Func<double, MouseSample?> script; public Action<double, Surface, Follower> watch; public Action done;
-    /// Self-test only: as if Windows had switched to a screen of its own.
-    public volatile bool shut;
+    public Func<double, MouseSample?> script; public Func<Hearing> hearing = Reach.Now; public Action<double, Surface, Follower> watch; public Action done;
     public Exception failed;
 
     public Overlay(Model m) { model = m; }
@@ -85,7 +83,7 @@ sealed class Overlay
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
-            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, remote = false; uint lastInput = 0; string pointer = "";
+            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, remote = false, deaf = false; uint lastInput = 0; string pointer = "";
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!stop)
             {
@@ -94,7 +92,7 @@ sealed class Overlay
                 double now = clock.Elapsed.TotalSeconds, dt = Math.Max(0.001, Math.Min(0.05, now - before)); before = now; slow += dt; raise += dt;
                 // While Windows asks for permission, or the computer is locked, it shows a screen of its own. The cat can't go there, but a changed pointer
                 // does, and is then hard or impossible to see. So the arrow is given back until this screen returns. Asking where the pointer is fails meanwhile.
-                bool here = Native.GetCursorPos(out var spot) && !shut || script != null; if (here) at = spot; else { away = true; slow = 1; }
+                bool here = Native.GetCursorPos(out var spot) || script != null; if (here) at = spot; else { away = true; slow = 1; }
                 var ci = new Native.CURSORINFO { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.CURSORINFO)) }; bool known = Native.GetCursorInfo(ref ci);
 
                 if (here && slow > 0.2)     // things that only need checking a few times a second
@@ -107,28 +105,31 @@ sealed class Overlay
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
                     int state = Native.SHQueryUserNotificationState(out int q) == 0 ? q : 0;                       // 3 = a full-screen game, 2 = another full-screen app
                     away = script == null && (state == 3 || model.set.hideFull && Native.FullScreen(Native.GetForegroundWindow(), Native.MonitorFromPoint(at, 2), state == 2));
+                    var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
+                    if (!away) win.Raise();     // the taskbar comes forward whenever it is used
                 }
+                // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
+                // Windows hides clicks in administrator programs from us, so there the guess would be wrong.
+                var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li); bool typed = li.time != lastInput && ears.events == 0; lastInput = li.time;
                 MouseSample m;
                 if (script != null) { scripted += dt; if (!(script(scripted) is MouseSample x)) { done?.Invoke(); return; } m = x; }
                 else
                 {
-                    m = new MouseSample { p = new P2(at.x / S, -at.y / S), left = Down(swapped ? 2 : 1), right = Down(swapped ? 1 : 2), other = Down(4), leftClicks = swapped ? ears.right : ears.left, rightClicks = swapped ? ears.left : ears.right, otherClicks = ears.other, scroll = ears.scroll, volume = said, busy = busy, small = menu };
+                    m = new MouseSample { p = new P2(at.x / S, -at.y / S), left = Down(swapped ? 2 : 1), right = Down(swapped ? 1 : 2), other = Down(4), leftClicks = swapped ? ears.right : ears.left, rightClicks = swapped ? ears.left : ears.right, otherClicks = ears.other, scroll = ears.scroll, volume = said, busy = busy, small = menu, typed = typed };
                     said = null;
                 }
-                // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
-                var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li);
-                if (li.time != lastInput) { lastInput = li.time; if (ears.events == 0 && model.set.hideTyping && follower.idle > 0.3) typing = true; }
+                if (typed && !deaf && model.set.hideTyping && follower.idle > 0.3) typing = true;
                 ears.left = ears.right = ears.other = ears.events = 0; ears.scroll = 0;
 
-                double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps;
+                double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
                 var was = follower.pos; follower.step(dt, m);
                 if (script == null && !away && follower.cue is Act cue) model.Sound(cue);
-                if (follower.idle < 0.05 || !here) typing = false;
+                if (follower.idle < 0.05 || !here || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
                 // The arrow becomes the dot. Asked again now and then, because Windows reloads its pointers when the theme changes.
                 string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing ? "dot" : "none") + S;
                 if (want != pointer || raise > 2) { if (want == "own") SystemPointer.Restore(); else SystemPointer.Replace(want.StartsWith("dot"), S); pointer = want; }
-                if (raise > 2) { raise = 0; if (!away) win.Raise(); }
+                if (raise > 2) raise = 0;
 
                 fade += ((typing || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
                 double z = S * k * follower.shrink, x0 = follower.pos.x * S - Rig.OriginX * z, y0 = -follower.pos.y * S + Rig.OriginY * z;
@@ -143,7 +144,7 @@ sealed class Overlay
                 yarn.Step(dt, at, m.left, S); yarn.Hide(away); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
-                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && !power.Showing;
+                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && !power.Showing && follower.anim.act != Act.play;
                 if (script != null) Thread.Sleep(8);
                 else if (follower.anim.act == Act.sleep && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
                 else if (quiet) Thread.Sleep(26);
@@ -163,7 +164,7 @@ sealed class Yarn
         public Action grab, away; public Ball() : base(true) { }
         protected override void WndProc(ref Message m) { if (m.Msg == 0x201) grab(); else if (m.Msg == 0x204) { away(); return; } base.WndProc(ref m); }
     }
-    Ball win; double x, y, vx, vy, spin, lx, ly, S = 1; bool grabbed, gone, hidden;
+    Ball win; double x, y, vx, vy, spin, lx, ly, S = 1; bool grabbed, gone, hidden; string colour;
     const double R = 17;
     public bool Present => win != null;
     public bool Moving => win != null && (grabbed || M.hypot(vx, vy) > 3);
@@ -198,13 +199,13 @@ sealed class Yarn
             if (x < b.l + r) { x = b.l + r; vx = Math.Abs(vx) * 0.7; } if (x > b.r - r) { x = b.r - r; vx = -Math.Abs(vx) * 0.7; }
             if (y < b.t + r) { y = b.t + r; vy = Math.Abs(vy) * 0.7; } if (y > b.b - r) { y = b.b - r; vy = -Math.Abs(vy) * 0.7; }
         }
-        if (Moving || was) Paint();
+        if (Moving || was || colour != Model.Accent) Paint();
     }
     void Paint()
     {
-        int n = (int)(64 * S); var c = win.Canvas(n, n); c.Clear();
-        using (var g = Graphics.FromImage(c.bmp)) using (var gold = new SolidBrush(Style.Rgb("E5B437"))) using (var ground = new SolidBrush(Color.FromArgb(36, 0, 0, 0)))
-        using (var white = new Pen(Color.White, 4.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var thread = new Pen(gold, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var dark = new Pen(Style.Rgb("B98A1E"), 1.1f)) using (var clip = new GraphicsPath())
+        colour = Model.Accent; int n = (int)(64 * S); var c = win.Canvas(n, n); c.Clear();
+        using (var g = Graphics.FromImage(c.bmp)) using (var gold = new SolidBrush(Style.Rgb(colour))) using (var ground = new SolidBrush(Color.FromArgb(36, 0, 0, 0)))
+        using (var white = new Pen(Color.White, 4.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var thread = new Pen(gold, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var dark = new Pen(ControlPaint.Dark(Style.Rgb(colour), 0.02f), 1.1f)) using (var clip = new GraphicsPath())
         {
             Effects.Setup(g, n, (float)S); const float r = 16;
             g.FillEllipse(ground, 20, 11, 34, 11);

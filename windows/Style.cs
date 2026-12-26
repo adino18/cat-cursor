@@ -29,10 +29,10 @@ sealed class Style
     public string word = "MEOW!", emoji = "\U0001F438", imageFile = null;
     public Power hero = Power.none;
 
-    public static readonly string[] AnimalLabels = { "Cat", "Fox", "Bunny", "Bear", "Dog", "Panda", "Penguin", "Phoenix", "Dragon", "Eastern dragon", "Picture / emoji" };
-    public static readonly string[] PatternLabels = { "Solid", "Tabby stripes", "Tuxedo", "Patches", "Dark points", "Spots", "Hero suit and mask", "Hero suit and hood" };
-    public static readonly string[] AccessoryLabels = { "None", "Collar and bell", "Bow", "Santa hat", "Cape" };
-    public static readonly string[] PowerLabels = { "None", "Lightning", "Fire", "Ice", "Earthquake", "Shadow", "Stardust" };
+    public static string[] AnimalLabels => Enum.GetNames(typeof(Animal)).Select(n => Lang.L("animal." + n)).ToArray();
+    public static string[] PatternLabels => Enum.GetNames(typeof(Pattern)).Select(n => Lang.L("pattern." + n)).ToArray();
+    public static string[] AccessoryLabels => Enum.GetNames(typeof(Accessory)).Select(n => Lang.L("wear." + n)).ToArray();
+    public static string[] PowerLabels => Enum.GetNames(typeof(Power)).Select(n => Lang.L("power." + n)).ToArray();
     public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "NOM NOM!", "NOOT!", "SKREE!", "RAWR!", "GRRR!", "HEY!" }[(int)a];
     /// These have markings of their own, which show when the pattern is "solid".
     public static bool Marked(Animal a) => a >= Animal.panda && a <= Animal.loong;
@@ -67,6 +67,10 @@ sealed class Style
         new Style { id = "duskclaw", name = "Duskclaw", pattern = Pattern.hood, fur = "8D8797", fur2 = "1E1B2B", eye = "7CF0B4", pupil = "10131A", pupilSize = 0.5f, inner = "4A3F6B", accent = "7A4FE0", accessory = Accessory.cape, accessoryColor = "5038B0", word = "POOF!", hero = Power.shadow },
         new Style { id = "novahound", name = "Novahound", animal = Animal.dog, pattern = Pattern.suit, fur = "FFF4E2", fur2 = "0F8B8D", eye = "FFFFFF", pupil = "1B110B", pupilSize = 0.78f, outline = "CDB79C", inner = "A86A3D", nose = true, accent = "FFC933", accessory = Accessory.cape, accessoryColor = "F0569A", word = "TA-DA!", hero = Power.stars },
     };
+    /// What people read. A style is saved with its English words, and words somebody typed are never translated.
+    public string Title { get { var b = Builtins.FirstOrDefault(x => x.id == id); return b != null && b.name == name ? Lang.L("style." + id) : name; } }
+    public string Says => Words.TryGetValue(word ?? "", out var k) ? Lang.L("word." + k) : word;
+    static readonly Dictionary<string, string> Words = new Dictionary<string, string> { ["MEOW!"] = "meow", ["YIP!"] = "yip", ["SQUEAK!"] = "squeak", ["ROAR!"] = "roar", ["WOOF!"] = "woof", ["HEY!"] = "hey", ["RIBBIT!"] = "ribbit", ["ZAP!"] = "zap", ["FWOOSH!"] = "fwoosh", ["BRRR!"] = "brrr", ["BOOM!"] = "boom", ["POOF!"] = "poof", ["TA-DA!"] = "tada", ["NOM NOM!"] = "nomnom", ["NOOT!"] = "noot", ["SKREE!"] = "skree", ["RAWR!"] = "rawr", ["GRRR!"] = "grrr" };
     public bool IsBuiltin => Builtins.Any(b => b.id == id);
     public Style Copy() => (Style)MemberwiseClone();
 
@@ -103,7 +107,7 @@ sealed class Style
     static T Pick<T>(params T[] l) => l[R.Next(l.Length)];
     public static Style Surprise()
     {
-        var s = new Style { name = Pick("Biscuit", "Pixel", "Mochi", "Noodle", "Waffles", "Pickle", "Comet", "Olive", "Tofu", "Ziggy"), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog, Animal.panda, Animal.penguin, Animal.phoenix, Animal.dragon, Animal.loong) };
+        var s = new Style { name = Pick(Lang.L("surprise.names").Split(',', '，', '、').Select(x => x.Trim()).Where(x => x != "").DefaultIfEmpty("Biscuit").ToArray()), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog, Animal.panda, Animal.penguin, Animal.phoenix, Animal.dragon, Animal.loong) };
         s.word = Word(s.animal); s.pattern = Marked(s.animal) ? Pattern.solid : (Pattern)R.Next(6);       // hero suits are not picked by chance
         double h = In(0, 1); bool dark = R.Next(2) == 0;
         s.fur = Hsb(h, In(0.15, 0.7), dark ? In(0.1, 0.35) : In(0.75, 1));

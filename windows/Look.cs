@@ -194,11 +194,75 @@ sealed class Turntable : FrameworkElement
     }
 }
 
+/// Any small drawing.
+sealed class Pic : FrameworkElement
+{
+    readonly Action<DrawingContext, Size> draw;
+    public Pic(double w, double h, Action<DrawingContext, Size> d) { draw = d; if (w > 0) Width = w; if (h > 0) Height = h; IsHitTestVisible = false; }
+    protected override void OnRender(DrawingContext g) => draw(g, RenderSize);
+}
+
+/// The small drawings in the settings, in the character's own colours. Most are drawn on a square of 52.
+static class Bits
+{
+    static Brush B(string hex, double a = 1) { var b = new SolidColorBrush(Mood.Of(hex)) { Opacity = a }; b.Freeze(); return b; }
+    static Pen Line(Brush b, double w) => new Pen(b, w) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+    static Geometry Shape(double x, double y, bool closed, Action<StreamGeometryContext> f) { var g = new StreamGeometry(); using (var c = g.Open()) { c.BeginFigure(new Point(x, y), closed, closed); f(c); } g.Freeze(); return g; }
+    static Geometry Poly(params double[] p) => Shape(p[0], p[1], true, c => { for (int i = 2; i < p.Length; i += 2) c.LineTo(new Point(p[i], p[i + 1]), true, true); });
+    static Geometry Bow(double ax, double ay, double bx, double by, double cx, double cy) => Shape(ax, ay, false, c => c.QuadraticBezierTo(new Point(bx, by), new Point(cx, cy), true, true));
+
+    /// `what`: coat, face, shape, extras, sticker or cursor.
+    public static void Draw(DrawingContext g, Size z, string what, Skin s)
+    {
+        g.PushTransform(new ScaleTransform(z.Width / 52, z.Height / 52)); Brush fur = B(s.fur), two = B(s.fur2); var rim = Line(B("FFFFFF", 0.38), 1.6);       // black fur has to show on a dark window
+        void Oval(Brush b, Pen p, double x, double y, double rx, double ry) => g.DrawEllipse(b, p, new Point(x, y), rx, ry);
+        switch (what)
+        {
+            case "coat": { var r = new Rect(7, 10, 38, 32); g.DrawRoundedRectangle(fur, rim, r, 13, 13); g.PushClip(new RectangleGeometry(r, 13, 13)); foreach (double x in new[] { 16.0, 26, 36 }) g.DrawGeometry(null, Line(two, 5), Bow(x + 3, 8, x - 4, 20, x + 1, 31)); g.Pop(); break; }
+            case "face": Oval(B(s.eye), rim, 26, 26, 19, 19); Oval(B(s.pupil), null, 26, 26, 8.5, 14); Oval(Brushes.White, null, 31, 19, 3.6, 3.6); break;
+            case "shape": foreach (double x in new[] { 14.5, 37.5 }) { var e = Poly(x - 9, 42, x, 12, x + 9, 42); g.DrawGeometry(null, Line(B("FFFFFF", 0.38), 6.6), e); g.DrawGeometry(fur, Line(fur, 4), e); g.DrawGeometry(B(s.inner), null, Poly(x - 4, 39, x, 22, x + 4, 39)); } break;
+            case "extras": { var k = B(s.accessoryColor); foreach (var p in new[] { Poly(26, 26, 8, 14, 8, 38), Poly(26, 26, 44, 14, 44, 38) }) g.DrawGeometry(k, Line(k, 4), p); Oval(k, Line(B("000000", 0.35), 2), 26, 26, 6.5, 6.5); break; }
+            case "sticker": Oval(null, Line(B(s.outline), 6), 26, 26, 17, 17); Oval(fur, null, 26, 26, 12.5, 12.5); break;
+            default: foreach (var t in new[] { new[] { 26, 34, 13, 10.5 }, new[] { 11, 23, 4.8, 6.5 }, new[] { 20.5, 15, 4.8, 6.5 }, new[] { 31.5, 15, 4.8, 6.5 }, new[] { 41, 23, 4.8, 6.5 } }) Oval(B("FFFFFF", 0.82), null, t[0], t[1], t[2], t[3]); break;
+        }
+        g.Pop();
+    }
+    /// A circle with a line through it.
+    public static void Nothing(DrawingContext g, Size z, Brush b) { var c = new Point(z.Width / 2, z.Height / 2); double r = z.Height * 0.26, q = r * 0.7; g.DrawEllipse(null, Line(b, 2), c, r, r); g.DrawLine(Line(b, 2), new Point(c.X - q, c.Y - q), new Point(c.X + q, c.Y + q)); }
+    /// A speech bubble with a tail.
+    public static void Bubble(DrawingContext g, Size z, Brush fill)
+    {
+        double h = z.Height - 7, w = z.Width; if (h < 4 || w < 4) return; double r = Math.Min(13, h / 2);
+        g.DrawGeometry(fill, null, new CombinedGeometry(GeometryCombineMode.Union, new RectangleGeometry(new Rect(0, 0, w, h), r, r), Poly(w * 0.22, h - 3, w * 0.18, h + 6, w * 0.42, h - 3)));
+    }
+
+    static readonly Dictionary<Power, BitmapSource> icons = new Dictionary<Power, BitmapSource>();
+    /// A power by itself, drawn the way it really looks.
+    public static unsafe BitmapSource Icon(Power p)
+    {
+        if (icons.TryGetValue(p, out var hit)) return hit;
+        var h = Skin.Builtins.First(x => x.hero == p && x.pattern >= Pattern.suit); V4 a = Skin.Vec(h.accent), b = Skin.Vec(h.accessoryColor); var l = new List<Spark>(); const int N = 112;
+        void Put(Glow g, double x, double y, double r, V4 c, double al = 1, double x2 = -1, double y2 = -1, double turn = 0) { c.w = (float)al; l.Add(new Spark { ab = new V4((float)x, (float)y, (float)(x2 < 0 ? x : x2), (float)(y2 < 0 ? y : y2)), color = c, shape = new V4((float)r, (float)r, (float)g, (float)turn) }); }
+        switch (p)
+        {
+            case Power.lightning: { var at = new[] { 25.0, 37, 14, 21, 24, 23, 15, 4 }; foreach (var g in new[] { Glow.bolt, Glow.core }) for (int i = 0; i < 6; i += 2) Put(g, at[i], at[i + 1], 1.9, a, 1, at[i + 2], at[i + 3]); break; }
+            case Power.fire: Put(Glow.flame, 13, 13, 9, b); Put(Glow.flame, 28, 14, 9, b); Put(Glow.flame, 20, 19, 15, a); break;
+            case Power.ice: Put(Glow.flake, 18, 22, 13, a); Put(Glow.flake, 32, 10, 5.5, b, 1, turn: 0.4); break;
+            case Power.quake: { var stone = Skin.Vec("A8937F"); Put(Glow.ring, 20, 12, 15, a, 0.8); Put(Glow.rock, 15, 21, 9.5, stone, 1, turn: 0.3); Put(Glow.rock, 29, 27, 5.5, stone, 1, turn: 1.1); Put(Glow.rock, 29, 12, 4.5, stone, 1, turn: 2); break; }
+            case Power.shadow: Put(Glow.smoke, 14, 15, 12, b, 0.9); Put(Glow.smoke, 27, 17, 11, a, 0.9, turn: 2); Put(Glow.smoke, 20, 26, 10, a, 0.8, turn: 4); break;
+            default: Put(Glow.star, 18, 21, 15, a); Put(Glow.star, 32, 32, 7, b); Put(Glow.star, 31, 9, 6, b); break;
+        }
+        using (var to = new Surface(N, N)) { to.Clear(); Renderer.Shared.Draw(l, to, N, N, new V4(0, 0, 40, 40)); Native.GdiFlush(); var i = BitmapSource.Create(N, N, 96, 96, PixelFormats.Pbgra32, null, to.bits, N * N * 4, N * 4); i.Freeze(); return icons[p] = i; }
+    }
+}
+
 /// Picks a colour without leaving the app's own look. Changes show while you drag.
 sealed class Picker : Popup
 {
     const double W = 224, H = 136;
-    readonly Border square, strip; readonly Ellipse dot; readonly Border mark; readonly TextBox hex; readonly WrapPanel near = new WrapPanel { Margin = new Thickness(-3, 12, -3, -3) }; readonly TextBlock title = new TextBlock { FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) };
+    readonly Border square, strip; readonly Ellipse dot; readonly Border mark; readonly TextBox hex; readonly WrapPanel near = new WrapPanel { Margin = new Thickness(-3, 12, -3, 0) }, ready = new WrapPanel { Margin = new Thickness(-3, 2, -3, -3) }; readonly TextBlock say = new TextBlock { VerticalAlignment = VerticalAlignment.Center }; readonly TextBlock title = new TextBlock { FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) };
+    /// Colours that suit an animal, for a quick start.
+    static readonly string[] Paints = { "FFFFFF", "8A5A3C", "F08A2C", "F3CB57", "D8382E", "F2A0B5", "8E4FD0", "3E86D0" };
     double h, s, v; bool filling; Action<string> put;
 
     public Picker()
@@ -211,11 +275,11 @@ sealed class Picker : Popup
         var rainbow = new GradientStopCollection(); for (int i = 0; i <= 6; i++) rainbow.Add(new GradientStop(Mood.Hsv(i / 6.0, 1, 1), i / 6.0));
         strip = new Border { Width = W, Height = 14, CornerRadius = new CornerRadius(7), Background = new LinearGradientBrush(rainbow, 0), Cursor = Cursors.Hand };
         Drag(square, p => { s = p.X; v = 1 - p.Y; }); Drag(strip, p => h = Math.Min(0.9999, p.X));
-        hex = new TextBox { MaxLength = 7, Width = 92, FontFamily = Theme.Mono }; AutomationProperties.SetName(hex, "Colour code");
+        hex = new TextBox { MaxLength = 7, Width = 92, FontFamily = Theme.Mono };
         hex.TextChanged += (o, e) => { string t = hex.Text.Trim().TrimStart('#'); if (filling || t.Length != 6 || !t.All(Uri.IsHexDigit)) return; Read(t); Draw(false); put?.Invoke(t.ToUpperInvariant()); };
         var pad = new Canvas { Width = W, Height = H }; pad.Children.Add(square); pad.Children.Add(dot); var bar = new Canvas { Width = W, Height = 22, Margin = new Thickness(0, 12, 0, 12) }; Canvas.SetTop(strip, 4); bar.Children.Add(strip); bar.Children.Add(mark);
-        var foot = new DockPanel(); var say = new TextBlock { Text = "Colour code", VerticalAlignment = VerticalAlignment.Center }; say.SetResourceReference(TextBlock.ForegroundProperty, "soft"); DockPanel.SetDock(hex, Dock.Right); foot.Children.Add(hex); foot.Children.Add(say);
-        var all = new StackPanel(); foreach (UIElement x in new UIElement[] { title, pad, bar, foot, near }) all.Children.Add(x);
+        var foot = new DockPanel(); say.SetResourceReference(TextBlock.ForegroundProperty, "soft"); DockPanel.SetDock(hex, Dock.Right); foot.Children.Add(hex); foot.Children.Add(say);
+        var all = new StackPanel(); foreach (UIElement x in new UIElement[] { title, pad, bar, foot, near, ready }) all.Children.Add(x);
         Child = Theme.Sheet(all, new Thickness(16));
     }
     void Drag(Border b, Action<Point> f)
@@ -237,11 +301,11 @@ sealed class Picker : Popup
     /// `others` are the character's own colours, so matching one of them takes a single click.
     public void Open(string name, UIElement by, string code, IEnumerable<string> others, Action<string> put)
     {
-        IsOpen = false; this.put = null; title.Text = name; h = 0; Read(code); Draw(true); near.Children.Clear();
-        foreach (var x in others.Select(o => o.ToUpperInvariant()).Distinct().Take(8))
+        IsOpen = false; this.put = null; title.Text = name; say.Text = Lang.L("edit.colourCode"); AutomationProperties.SetName(hex, say.Text); h = 0; Read(code); Draw(true); near.Children.Clear(); ready.Children.Clear(); var own = others.Select(o => o.ToUpperInvariant()).Distinct().Take(8).ToList();
+        foreach (var x in own.Concat(Paints))
         {
             string c = x; var b = new Button { Style = (System.Windows.Style)Theme.Styles["bare"], Margin = new Thickness(3), Cursor = Cursors.Hand, Content = Theme.Chip(Mood.Of(c), 22) }; AutomationProperties.SetName(b, "#" + c);
-            b.Click += (o, e) => { Read(c); Draw(true); put(c); }; near.Children.Add(b);
+            b.Click += (o, e) => { Read(c); Draw(true); put(c); }; (near.Children.Count < own.Count ? near : ready).Children.Add(b);
         }
         this.put = put; PlacementTarget = by; IsOpen = true;
     }
@@ -284,7 +348,9 @@ sealed class MenuLook : System.Windows.Forms.ToolStripProfessionalRenderer
 /// Everything the window's controls look like.
 static class Theme
 {
-    public static readonly FontFamily Text = new FontFamily("Segoe UI Variable Text, Segoe UI"), Display = new FontFamily("Segoe UI Variable Display, Segoe UI"), Mono = new FontFamily("Cascadia Mono, Consolas");
+    /// The fonts of the chosen language come after Windows' own.
+    public static FontFamily Text => new FontFamily("Segoe UI Variable Text, " + Lang.Font); public static FontFamily Display => new FontFamily("Segoe UI Variable Display, " + Lang.Font);
+    public static readonly FontFamily Mono = new FontFamily("Cascadia Mono, Consolas");
     /// Some people turn animations off in Windows.
     public static bool Still => !SystemParameters.ClientAreaAnimation;
 
@@ -340,6 +406,23 @@ static class Theme
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
     <Style.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter Property='Foreground' Value='{DynamicResource ink}'/></Trigger><Trigger Property='Tag' Value='on'><Setter Property='Foreground' Value='{DynamicResource ink}'/></Trigger></Style.Triggers>
+  </Style>
+
+  <Style x:Key='choice' TargetType='Button'>
+    <Setter Property='Foreground' Value='{DynamicResource soft}'/><Setter Property='FocusVisualStyle' Value='{x:Null}'/><Setter Property='Cursor' Value='Hand'/>
+    <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
+      <Grid><Border CornerRadius='11' Background='{DynamicResource field}'/><Border x:Name='o' CornerRadius='11' Background='White' Opacity='0'/><ContentPresenter/><Border x:Name='r' CornerRadius='11' BorderThickness='2' BorderBrush='{DynamicResource accent}' Opacity='0'/></Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property='IsMouseOver' Value='True'><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName='o' Storyboard.TargetProperty='Opacity' To='.08' Duration='0:0:.12'/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName='o' Storyboard.TargetProperty='Opacity' To='0' Duration='0:0:.2'/></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='r' Property='BorderBrush' Value='{DynamicResource ink}'/><Setter TargetName='r' Property='Opacity' Value='1'/></Trigger>
+        <Trigger Property='Tag' Value='on'><Setter TargetName='r' Property='BorderBrush' Value='{DynamicResource accent}'/><Setter TargetName='r' Property='Opacity' Value='1'/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+    <Style.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter Property='Foreground' Value='{DynamicResource ink}'/></Trigger><Trigger Property='Tag' Value='on'><Setter Property='Foreground' Value='{DynamicResource ink}'/></Trigger></Style.Triggers>
+  </Style>
+  <Style TargetType='ToolTip'>
+    <Setter Property='Foreground' Value='{DynamicResource ink}'/><Setter Property='HasDropShadow' Value='False'/>
+    <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ToolTip'><Border Background='{DynamicResource raised}' CornerRadius='7' Padding='9,5'><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter>
   </Style>
 
   <Style TargetType='CheckBox'>

@@ -37,6 +37,12 @@ It also has a ball of yarn you can throw around the screen (in the same menu).
 
 On Windows, the cat hides while a game, video or slide show fills the screen. You can turn that off in the **Cursor** tab.
 
+## Toys
+
+![Batting yarn, stalking a wind-up mouse, swatting a feather, hugging a plush fish](docs/toys.png)
+
+Leave the mouse alone for a few seconds and your cat starts to play. Pick its toy in the **Cursor** tab: a ball of yarn, a wind-up mouse, a feather, a plush fish, a surprise, or nothing.
+
 ## 12 characters
 
 ![The built-in characters](docs/characters.png)
@@ -55,11 +61,25 @@ Move fast or click to see their powers: lightning, fire, ice, earthquakes, shado
 
 [Watch them in action](https://www.youtube.com/shorts/15-0VEQwVsY)
 
+## Your language
+
+![The language picker, where every language has its own meow](docs/languages.png)
+
+English, 简体中文, Français, 日本語, Español and Tiếng Việt. The app follows your computer, and the speech bubble at the top of its window changes it.
+
+Yours isn't there? Click the speech bubble, then **Create a language…**. You get a small text file to translate, and **Add a language…** puts it in the app right away. To share it with everyone, see [how to translate](Languages/README.md).
+
 ## Make your own
 
 Change the colours, pattern, eyes, ears, tail and accessories, use any emoji or your own picture, or press **Surprise me**. The app's icons change to match.
 
-![The customize window](docs/make-your-own.png)
+On a Mac, the settings come in two designs, red yarn and golden cat parts. Switch between them at the top of the window.
+
+![The settings in both designs](docs/make-your-own.png)
+
+On Windows, they are a display case: the lights take the colour of whoever stands on the turntable, and dragging turns it.
+
+![The settings on Windows](docs/windows.png)
 
 ## Build it yourself
 
@@ -73,6 +93,9 @@ Change the colours, pattern, eyes, ears, tail and accessories, use any emoji or 
 | `Follower.swift` | Reactions to the mouse |
 | `Style.swift` | The built-in characters |
 | `Powers.swift` | The superheroes' powers |
+| `Toys.swift` | The toys, and how they are played with |
+| `Play.swift` | The two designs of the settings, and the Mac menu |
+| `Lang.swift` | Languages, with one file each in `Languages/` |
 
 The Windows version is in `windows/` (C#, no extra packages). `Creatures.cs` has the birds and dragons. `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
 
