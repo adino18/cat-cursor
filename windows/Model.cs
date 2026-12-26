@@ -19,11 +19,15 @@ static class Store
     }
 }
 
+/// How much of a hero's power is shown. Automatic is light over Remote Desktop, where every changed pixel has to be sent, and full everywhere else.
+enum PowerLevel { auto, off, light, full }
+
 sealed class Settings
 {
     public string selected = "midnight";
-    public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
+    public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true, hideFull = true;
     public double size = 72, opacity = 1, soundVolume = 0.5;
+    public PowerLevel powers = PowerLevel.auto;
 }
 
 sealed class Model
@@ -41,12 +45,15 @@ sealed class Model
         var js = new JavaScriptSerializer(); string s = Path.Combine(Store.Folder, "settings.json"), l = Path.Combine(Store.Folder, "styles.json");
         try { if (File.Exists(s)) set = js.Deserialize<Settings>(File.ReadAllText(s)) ?? set; } catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is IOException) { }
         set.size = Math.Max(36, Math.Min(150, set.size)); set.opacity = Math.Max(0.3, Math.Min(1, set.opacity)); set.soundVolume = Math.Max(0.05, Math.Min(1, set.soundVolume));
+        if (!Enum.IsDefined(typeof(PowerLevel), set.powers)) set.powers = PowerLevel.auto;
         try { if (File.Exists(l)) custom.AddRange(js.Deserialize<List<Dictionary<string, object>>>(File.ReadAllText(l)).Select(Style.FromJson)); }
         catch (Exception e) when (!(e is OutOfMemoryException)) { custom.Clear(); try { File.Copy(l, Path.Combine(Store.Folder, "styles-unreadable-" + DateTime.Now.ToString("yyyyMMddHHmmss") + ".json")); } catch (IOException) { } }
         now = Find();
     }
     Style Find() => custom.Concat(Style.Builtins).FirstOrDefault(x => x.id == set.selected) ?? Style.Builtins[0];
     public IEnumerable<Style> All => Style.Builtins.Concat(custom);
+    public PowerLevel Level => LevelFor(set.powers, Native.Remote);
+    public static PowerLevel LevelFor(PowerLevel chosen, bool remote) => chosen != PowerLevel.auto ? chosen : remote ? PowerLevel.light : PowerLevel.full;
     void Touch() { now = Find(); SaveSoon(); Changed?.Invoke(); }
     public void Select(string id) { set.selected = id; Touch(); }
 

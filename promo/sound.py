@@ -109,6 +109,19 @@ if sys.argv[1] == "app":
         "voice-bunny": (join(0.42, (0, squeak(), 1), (0.2, squeak(), 1)), 0.45), "voice-dog": (join(0.55, (0, woof(), 1), (0.28, woof(), 1)), 0.75),
         "voice-bear": (voice(0.9, [(0, 95), (0.3, 135), (1, 80)], [(0, 350, 800, 2200), (0.35, 750, 1150, 2400), (1, 400, 750, 2100)], 0.25), 0.8),
         "voice-picture": (join(0.35, (0, pop(480), 1), (0.12, pop(720), 1)), 0.5)}
+    # Added later. They stay at the end, so the noise in the sounds above comes out the same as before.
+    bleat = lambda d, b: voice(d, [(0, b * 0.9), (0.2, b * 1.2), (0.6, b * 1.1), (1, b * 0.8)], [(0, 400, 1100, 2600), (0.4, 750, 1500, 2900), (1, 450, 1100, 2500)], 0.05) * (0.72 + 0.28 * np.sin(2 * np.pi * 17 * T(d)))
+    honk = lambda d, b: np.tanh(2.2 * voice(d, [(0, b * 0.75), (0.15, b), (0.75, b * 1.04), (1, b * 0.8)], [(0, 500, 1000, 2600), (0.3, 900, 1500, 2900), (1, 600, 1100, 2600)], 0.06))
+    def cry(d, a, b, c):        # a clear whistle with a flutter, and a softer one an octave up
+        t = T(d); p = glide(np.interp(t / d, [0, 0.25, 0.6, 1], [a, b, b * 0.94, c]) * (1 + 0.022 * np.sin(2 * np.pi * 13 * t)))
+        return fade((np.sin(p) + 0.35 * np.sin(2 * p) + 0.12 * np.sin(3 * p)) * np.sin(np.pi * (t / d) ** 0.6) ** 0.8, 0.02, 0.08)
+    growl = lambda d, b, breath: voice(d, [(0, b * 0.8), (0.25, b * 1.35), (1, b * 0.7)], [(0, 300, 700, 2000), (0.3, 700, 1100, 2300), (1, 320, 700, 1900)], breath) * (0.8 + 0.2 * np.sin(2 * np.pi * 31 * T(d)))
+    out.update({
+        "voice-panda": (join(0.62, (0, bleat(0.3, 330), 0.8), (0.27, bleat(0.34, 370), 1)), 0.6),
+        "voice-penguin": (join(0.62, (0, honk(0.2, 390), 0.9), (0.24, honk(0.36, 440), 1)), 0.5),
+        "voice-phoenix": (join(0.95, (0, cry(0.3, 1150, 1750, 1500), 0.7), (0.24, cry(0.65, 1500, 2350, 1250), 1), (0.3, bell(91, 0.6), 0.18)), 0.42),
+        "voice-dragon": (join(1.0, (0, growl(0.95, 88, 0.35), 1), (0.12, whoosh(0.8, 250, 1500), 0.28)), 0.8),
+        "voice-loong": (join(1.3, (0, growl(1.0, 74, 0.2), 1), (0.05, bell(43, 1.2), 0.45), (0.1, bell(67, 1.1), 0.12)), 0.75)})
     for n, (s, g) in out.items(): save(f"{sys.argv[2]}/{n}.wav", s / np.abs(s).max() * g)
     sys.exit()
 

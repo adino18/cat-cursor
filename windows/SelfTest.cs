@@ -33,7 +33,6 @@ static class SelfTest
         }); Check("body holds together", worst < 95, worst);
         f = Fresh(); for (int i = 0; i < 40; i++) { var m = At(900, 500); m.leftClicks = 1; f.step(0.5, m); } Check("survives a slow computer", f.anim.pose.head.Length < 95);
         f = Fresh(); Check("slow move walks", Go(1, f, (t, i) => At(500 + 90 * t, 500)).Contains(Act.walk));
-        MouseSample Still500(Action<int, Box> c, int i) { var b = new Box { m = At(500, 500) }; c(i, b); return b.m; }
         bool Does(double secs, Act a, Action<int, Box> c) { f = Fresh(); return Go(secs, f, (t, i) => Still500(c, i)).Contains(a); }
         Check("left click", Does(0.1, Act.leftPaw, (i, b) => b.m.leftClicks = i == 2 ? 1 : 0)); Check("right click", Does(0.1, Act.rightPaw, (i, b) => b.m.rightClicks = i == 2 ? 1 : 0)); Check("middle click", Does(0.1, Act.bothPaws, (i, b) => b.m.otherClicks = i == 2 ? 1 : 0));
         f = Fresh(); Check("drag", Go(0.5, f, (t, i) => { var m = At(500 + 100 * t, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m; }).Contains(Act.drag));
@@ -52,10 +51,157 @@ static class SelfTest
         var js = new System.Web.Script.Serialization.JavaScriptSerializer(); int lost = 0;
         for (int i = 0; i < 200; i++) { var r = Style.Surprise(); if (Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(r.ToJson()))).Key != r.Key) lost++; } Check("styles survive saving", lost == 0, lost);
         var mac = Style.FromJson(js.Deserialize<Dictionary<string, object>>("{\"id\":\"X\",\"name\":\"From a Mac\",\"animal\":\"fox\",\"pattern\":2,\"accessory\":\"bow\",\"fluff\":2.4000000953674316,\"nose\":true,\"emoji\":\"\U0001F438\"}")); Check("opens a style made on a Mac", mac.animal == Animal.fox && mac.pattern == Pattern.tuxedo && mac.accessory == Accessory.bow && mac.nose);
-        var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
-        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
-        b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin);
+        var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.set.powers = PowerLevel.light; a1.set.hideFull = false; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
+        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3 && b1.set.powers == PowerLevel.light && !b1.set.hideFull); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
+        const string run = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run"; var had = Microsoft.Win32.Registry.GetValue(run, "Cat Cursor", null);       // the user's own choice is put back
+        b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin); if (had != null) Microsoft.Win32.Registry.SetValue(run, "Cat Cursor", had);
+        var old = js.Deserialize<Settings>("{\"selected\":\"fox\",\"size\":90}"); Check("settings from an older version still open", old.selected == "fox" && old.powers == PowerLevel.auto && old.hideFull);
+        Check("automatic powers", Model.LevelFor(PowerLevel.auto, true) == PowerLevel.light && Model.LevelFor(PowerLevel.auto, false) == PowerLevel.full && Model.LevelFor(PowerLevel.full, true) == PowerLevel.full && Model.LevelFor(PowerLevel.off, false) == PowerLevel.off);
+        Colours(); Heroes(js); Creatures(); Levels(); FullScreen();
         File.WriteAllText(path, log.ToString()); return ok;
+    }
+
+    static void Heroes(System.Web.Script.Serialization.JavaScriptSerializer js)
+    {
+        Check("six heroes", Style.Builtins.Count(x => x.hero != Power.none && !Style.Marked(x.animal)) == 6);
+        Style Open(string json) => Style.FromJson(js.Deserialize<Dictionary<string, object>>(json));
+        Check("styles saved before heroes still open", Open("{\"id\":\"OLD\",\"name\":\"Old\",\"animal\":\"cat\",\"pattern\":1,\"accessory\":\"collar\"}").hero == Power.none);
+        var mac = Open("{\"id\":\"H\",\"name\":\"Mac hero\",\"animal\":\"cat\",\"pattern\":7,\"accessory\":\"cape\",\"hero\":\"lightning\"}"); Check("opens a hero made on a Mac", mac.pattern == Pattern.hood && mac.accessory == Accessory.cape && mac.hero == Power.lightning);
+        Check("heroes survive saving", Style.Builtins.All(x => Open(js.Serialize(x.ToJson())).Key == x.Key)); Check("no power is left out of the file", !Style.Builtins[0].ToJson().ContainsKey("hero"));
+        foreach (var s in Style.Builtins)
+        {
+            var p = new Powers(); var f = Fresh(); bool hero = s.hero != Power.none; int most = 0; double slow = 0; var w = new System.Diagnostics.Stopwatch();
+            void Run(double secs, Func<double, int, MouseSample> g) { for (int i = 0; i < (int)(secs * 60); i++) { f.step(1 / 60.0, g(i / 60.0, i)); w.Restart(); p.Step(1 / 60.0, s.hero, s, f.pos, 0.72, f.anim.act, f.cue, f.pos); most = Math.Max(most, p.Sparks(s, 0.72).Count); slow = Math.Max(slow, w.Elapsed.TotalMilliseconds); } }
+            Run(3, (t, i) => At(500 + 700 * Math.Sin(t * 4), 500 + 300 * Math.Cos(t * 5))); int trail = most;
+            Run(3, (t, i) => At(500, 500)); most = 0; Run(0.4, (t, i) => Still500((n, b) => b.m.leftClicks = n == 2 ? 1 : 0, i));
+            Check(s.name + ": trail and tap", hero ? trail > 15 && most > 3 : trail == 0 && most == 0, $"trail {trail}, tap {most}, slowest {slow:0.00} ms");
+            Run(45, (t, i) => At(500, 500)); Check(s.name + ": nothing left while asleep", p.Empty);
+        }
+        // Drawing: the right place, the right way up, nothing cut off, and more sparks than fit in one go.
+        using (var to = new Surface(256, 256))
+        {
+            int Alpha(int x, int y) => to.bmp.GetPixel(x, y).A; var red = new V4(1, 0, 0, 1);
+            Spark Dot(float x, float y, float r, Glow g) => new Spark { ab = new V4(x, y, x, y), color = red, shape = new V4(r, r, (float)g, 0) };
+            to.Clear(); Renderer.Shared.Draw(new List<Spark> { Dot(130, 260, 10, Glow.rock) }, to, 200, 100, new V4(100, 200, 200, 100));
+            Check("sparks land where they should", Alpha(30, 40) > 250 && Alpha(30, 60) == 0 && Alpha(170, 40) == 0 && to.bmp.GetPixel(30, 40).R > 200, $"{Alpha(30, 40)} {Alpha(30, 60)}"); Check("sparks stay in their part of the picture", Alpha(30, 140) == 0 && Alpha(230, 40) == 0);
+            var many = Enumerable.Repeat(Dot(20, 20, 5, Glow.rock), 1500).ToList(); many.Add(Dot(100, 100, 5, Glow.rock)); Renderer.Shared.Draw(many, to, 256, 256, new V4(0, 0, 256, 256)); Check("draws any number of sparks", Alpha(20, 235) > 250 && Alpha(100, 155) > 250);
+            bool inside = true; foreach (Glow g in Enum.GetValues(typeof(Glow))) for (int turn = 0; turn < 8; turn++)
+            {
+                var one = new List<Spark> { new Spark { ab = g == Glow.bolt || g == Glow.core ? new V4(128, 128, 128 + 40 * M.cos(turn), 128 + 40 * M.sin(turn)) : new V4(128, 128, 128, 128), color = red, shape = new V4(12, 5, (float)g, turn) } }; var b = Powers.Bounds(one); Renderer.Shared.Draw(one, to, 256, 256, new V4(0, 0, 256, 256));
+                for (int y = 0; y < 256; y += 3) for (int x = 0; x < 256; x += 3) if (Alpha(x, y) > 0 && (x < b.l - 1 || x > b.r + 1 || 255 - y < b.b - 1 || 255 - y > b.t + 1)) inside = false;
+            }
+            Check("sparks are never cut off", inside);
+        }
+    }
+    /// The panda, birds and dragons are built from more bones than the cat, and some of them fly.
+    static void Creatures()
+    {
+        int animals = Enum.GetNames(typeof(Animal)).Length; bool words = true; foreach (Animal a in Enum.GetValues(typeof(Animal))) words &= !string.IsNullOrEmpty(Style.Word(a));
+        Check("every animal has a name and a word", Style.AnimalLabels.Length == animals && words); Check("five creatures", Style.Builtins.Count(x => Style.Marked(x.animal)) == 5);
+        int most = 0; string which = ""; var acts = (Act[])Enum.GetValues(typeof(Act));
+        foreach (Animal a in Enum.GetValues(typeof(Animal))) foreach (Accessory x in Enum.GetValues(typeof(Accessory))) foreach (var act in acts)
+        {
+            if (a == Animal.picture) continue;
+            var n = new Animator(); n.play(act); n.seek(0.2f); int c = Rig.Build(n.pose, new Style { animal = a, accessory = x }, n.heading, n.eyes, -1, 0.2f, 1, n.wind).prims.Count; if (c > most) { most = c; which = a + " with " + x; }
+        }
+        Check("everything fits in one drawing", most <= 100, $"{most} bones: {which}");
+        // The same busy mouse for all of them: nothing may stick out of the picture, or jump from one frame to the next.
+        double cat = 0; float least = 0;
+        foreach (var s in Style.Builtins.Where(x => x.id == "midnight" || Style.Marked(x.animal)))
+        {
+            float room = 999, jump = 0; string where = "", when = ""; V4[] last = null;
+            void See(RigFrame f, string what) { foreach (var p in f.prims) foreach (var e in new[] { p.a, p.b }) { float m = new[] { e.x - e.w, Rig.CanvasW - e.x - e.w, e.y - e.w, Rig.CanvasH - e.y - e.w }.Min() - 3.4f * s.outlineWidth; if (!(m >= room)) { room = m; where = what; } } }
+            foreach (var act in acts) for (int h = 0; h < 8; h++) for (int i = 0; i < 12; i++) { var n = new Animator { heading = h * M.PI / 4 }; n.play(act); n.seek(i * 0.23f); See(Rig.Build(n.pose, s, n.heading + n.spin, n.eyes, -1, n.time, 1, n.wind), act + " " + h * 45); }
+            var g = Fresh(); g.anim.time = 5000;       // as if it had been running for hours: nothing may depend on how long
+            for (int i = 0; i < 240 * 40; i++)         // small steps: a quick move gets smaller with them, a jump doesn't
+            {
+                double t = i / 240.0; var m = t < 12 ? At(500 + 500 * Math.Sin(t * 2.2), 500 + 260 * Math.Cos(t * 1.7)) : t < 16 ? At(500, 500) : t < 20 ? At(500 + 80 * (t - 16), 500) : t < 23 ? At(820 + 150 * Math.Sin(t * 25), 500) : At(820, 500);
+                m.leftClicks = i % 680 == 0 && t < 21 ? 1 : 0; m.scroll = t > 14 && t < 15 ? 5 : 0; if (i == 240 * 27) m.volume = 0.8f;
+                g.step(1 / 240.0, m); var f = Rig.Build(g.anim.pose, s, g.anim.heading + g.anim.spin, g.anim.eyes, -1, g.anim.time, 1, g.anim.wind); See(f, "live " + g.anim.act);
+                f = Rig.Build(g.anim.pose, s, 0, g.anim.eyes, -1, g.anim.time, 1, g.anim.wind); var now = f.prims.Select(p => p.b).ToArray(); if (last != null && g.anim.act != Act.roll) for (int k = 0; k < now.Length; k++) { float d = M.hypot(now[k].x - last[k].x, now[k].y - last[k].y); if (!(d <= jump)) { jump = d; when = $"{g.anim.act} at {t:0.0}, bone {k}"; } } last = now;
+            }
+            if (s.id == "midnight") cat = jump;
+            // "Surprise me" makes longer tails and bigger heads. They may not come closer to the edge than the cat's.
+            float normal = room; string at = where; room = 999; var big = s.Copy(); big.tail = 1.2f; big.ears = 1.25f; big.head = 1.15f; big.chub = 1.22f; big.fluff = 1.9f;
+            foreach (var act in acts) for (int h = 0; h < 16; h++) for (int i = 0; i < 12; i++) { var n = new Animator { heading = h * M.PI / 8 }; n.play(act); n.seek(i * 0.23f); See(Rig.Build(n.pose, big, n.heading + n.spin, n.eyes, -1, n.time, 1, n.wind), act + " " + h * 22.5); }
+            if (s.id == "midnight") least = Math.Min(0, room); Check(s.name + ": so does a big one", s.id == "midnight" || room >= least, $"{room:0.0} to spare, {where}"); room = normal; where = at;
+            Check(s.name + ": stays in the picture", room >= 0, $"{room:0.0} to spare, {where}"); Check(s.name + ": moves smoothly", jump < 22, $"{jump:0.0} in one frame, the cat {cat:0.0}, {when}");
+        }
+    }
+    /// The window takes its colours from the character, so its words have to be readable for every one of them.
+    static void Colours()
+    {
+        double text = 99, button = 99; string worst = ""; var all = Style.Builtins.Concat(Enumerable.Range(0, 400).Select(i => Style.Surprise())).Concat(new[] { "000000", "FFFFFF", "808080", "FF0000", "00FF00", "0000FF", "FFFF00" }.Select(c => new Style { name = c, fur = c, fur2 = c, eye = c, accent = c }));
+        foreach (var s in all)
+        {
+            var m = Mood.Of(s); double a = Math.Min(Mood.Contrast(m[Mood.Part.soft], m[Mood.Part.panel]), Mood.Contrast(m[Mood.Part.ink], m[Mood.Part.raised])), b = Mood.Contrast(m[Mood.Part.onaccent], m[Mood.Part.accent]);
+            if (Math.Min(a, b) < Math.Min(text, button)) worst = s.name; text = Math.Min(text, a); button = Math.Min(button, b);
+        }
+        Check("the window's words are readable for every character", text >= 4.5 && button >= 4.5, $"text {text:0.0}, buttons {button:0.0}, worst for {worst}");
+        Check("the light follows the character", Mood.Of(Style.Builtins.First(x => x.id == "frostbun"))[Mood.Part.glow].B > 100 && Mood.Of(Style.Builtins.First(x => x.id == "emberfox"))[Mood.Part.glow].R > 90);
+    }
+
+    /// Light has to make the picture smaller, not just emptier: over a network every pixel of it is sent.
+    static void Levels()
+    {
+        foreach (var s in Style.Builtins.Where(x => x.hero != Power.none))
+        {
+            (double area, double count, bool any) Run(PowerLevel level)
+            {
+                var p = new Powers(); var f = Fresh(); double area = 0, count = 0; int n = 0; bool any = false;
+                for (int i = 0; i < 1800; i++)
+                {
+                    double t = i / 120.0; var m = At(500 + 700 * Math.Sin(t * 4), 500 + 300 * Math.Cos(t * 5)); m.leftClicks = i % 300 == 0 ? 1 : 0;
+                    f.step(1 / 120.0, m); p.Step(1 / 120.0, s.hero, s, f.pos, 0.72, f.anim.act, f.cue, f.pos, level: level); any |= !p.Empty; var all = p.Sparks(s, 0.72); n++; count += all.Count;
+                    if (all.Count > 0) { var b = Powers.Bounds(all); area += (b.r - b.l) * (b.t - b.b); }
+                }
+                return (area / n, count / n, any);
+            }
+            var full = Run(PowerLevel.full); var light = Run(PowerLevel.light);
+            Check(s.name + ": light is much smaller", light.any && light.area < full.area * 0.6 && light.count < full.count, $"area {light.area:0} of {full.area:0}, sparks {light.count:0} of {full.count:0}"); Check(s.name + ": off shows nothing", !Run(PowerLevel.off).any);
+        }
+        var q = new Powers(); var g = Fresh(); var h = Style.Builtins.First(x => x.hero == Power.fire); for (int i = 0; i < 60; i++) { g.step(1 / 60.0, At(500 + 20 * i, 500)); q.Step(1 / 60.0, h.hero, h, g.pos, 0.72, g.anim.act, g.cue, g.pos); }
+        bool before = !q.Empty; q.Step(1 / 60.0, h.hero, h, g.pos, 0.72, g.anim.act, null, g.pos, level: PowerLevel.off); Check("turning powers off clears the trail at once", before && q.Empty);
+    }
+
+    /// The windows made here are never shown.
+    static void FullScreen()
+    {
+        var s = new Native.RECT { l = 1920, t = 0, r = 3840, b = 1080 }; const int popup = unchecked((int)0x90000000), normal = 0x10CF0000, edges = unchecked((int)0x90040000);
+        bool F(int l, int t, int r, int b, int style, bool told = false) => Native.Fills(new Native.RECT { l = l, t = t, r = r, b = b }, s, style, told);
+        Check("a borderless window that fills the screen", F(1920, 0, 3840, 1080, popup)); Check("one that is a little too big", F(1912, -8, 3848, 1088, popup)); Check("a slightly smaller one is not full screen", !F(1920, 0, 3840, 1040, popup) && !F(1920, 0, 3839, 1080, popup));
+        Check("nor is one on another screen", !F(0, 0, 1920, 1080, popup)); Check("nor a maximized window without a taskbar", !F(1912, -8, 3848, 1088, normal) && !F(1912, -8, 3848, 1088, edges)); Check("unless Windows says so", F(1920, 0, 3840, 1080, normal, true) && !F(1920, 0, 3840, 1040, normal, true));
+        var on = Native.MonitorFromPoint(new Native.POINT(), 1); var i = new Native.MONITORINFO { size = 40 }; Native.GetMonitorInfo(on, ref i); Check("the desktop is not a full-screen app", !Native.FullScreen(Native.GetShellWindow(), on, true)); Check("no window at all", !Native.FullScreen(IntPtr.Zero, on, true));
+        bool Real(int style, int grow)
+        {
+            var w = new System.Windows.Forms.NativeWindow(); w.CreateHandle(new System.Windows.Forms.CreateParams { Style = style, ExStyle = 0x08000080, X = i.all.l - grow, Y = i.all.t - grow, Width = i.all.r - i.all.l + 2 * grow, Height = i.all.b - i.all.t + 2 * grow });
+            try { return Native.FullScreen(w.Handle, on, false); } finally { w.DestroyHandle(); }
+        }
+        Check("a real borderless window", Real(unchecked((int)0x80000000), 0)); Check("a real window with a title bar", !Real(0x00CF0000, 8));
+    }
+    static MouseSample Still500(Action<int, Box> c, int i) { var b = new Box { m = At(500, 500) }; c(i, b); return b.m; }
+
+    /// Every hero on the real screen, in front of a plain card. The pointer is scripted, so the real mouse is left alone.
+    public static bool HeroScreen(string dir)
+    {
+        Directory.CreateDirectory(dir); var area = System.Windows.Forms.Screen.PrimaryScreen.Bounds; double S = Native.Scale(new Native.POINT { x = area.Width / 2, y = area.Height / 2 }), cx = area.Width / 2.0 / S, cy = -area.Height / 2.0 / S;
+        var model = new Model(); model.set.sounds = false; model.set.hideTyping = false; model.set.powers = PowerLevel.full; var list = new[] { Style.Builtins[1] }.Concat(Style.Builtins.Where(x => x.hero != Power.none)).ToArray();
+        using (var card = new System.Windows.Forms.Form { FormBorderStyle = System.Windows.Forms.FormBorderStyle.None, StartPosition = System.Windows.Forms.FormStartPosition.Manual, ShowInTaskbar = false, TopMost = true, BackColor = Style.Rgb("F4F4F2"), Bounds = new Rectangle((int)((cx - 380) * S), (int)((-cy - 210) * S), (int)(760 * S), (int)(420 * S)) })
+        {
+            card.Show(); bool slow = Renderer.Shared.Software;       // the first use compiles the shaders, which takes longer than the first picture can wait
+            void Snap(string name) { using (var i = new Bitmap(card.Width, card.Height)) { using (var g = Graphics.FromImage(i)) g.CopyFromScreen(card.Left, card.Top, 0, 0, i.Size); i.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png); } }
+            void Play(Style s, bool wide, PowerLevel level = PowerLevel.full)
+            {
+                model.Select(s.id); model.set.powers = level; var end = new ManualResetEvent(false); var o = new Overlay(model) { done = () => end.Set() }; int frames = 0, shown = 0; var big = new Size(); double worst = 0, before = 0, total = 0, clicked = 0, pixels = 0; var w = System.Diagnostics.Stopwatch.StartNew();
+                o.script = t => t > 3.2 ? (MouseSample?)null : wide ? At(cx + area.Width / S * 0.45 * Math.Sin(t * 7), cy + area.Height / S * 0.4 * Math.Cos(t * 5)) : t < 1.9 ? At(cx + 260 * Math.Sin(t * 4), cy + 90 * Math.Cos(t * 4)) : new MouseSample { p = new P2(cx, cy), leftClicks = t > 2.7 && clicked++ == 0 ? 1 : 0 };
+                o.watch = (t, c, f) => { double now = w.Elapsed.TotalMilliseconds; if (frames++ > 5) { total += now - before; worst = Math.Max(worst, now - before); } before = now; var z = o.power.Area; if (o.power.Showing) shown++; pixels += z.Width * (double)z.Height; if (z.Width * z.Height > big.Width * big.Height) big = z; };
+                o.Start(); bool run = false, tap = false;
+                while (!end.WaitOne(10)) { System.Windows.Forms.Application.DoEvents(); double t = w.Elapsed.TotalSeconds; if (!wide && !run && t > 1.6) { run = true; Snap(s.id + "-run"); } if (!wide && !tap && clicked > 0) { tap = true; Thread.Sleep(90); Snap(s.id + "-tap"); } if (t > 20) break; }
+                o.Stop(); Check(s.name + (wide ? ": all over the screen" : ": on screen") + (level == PowerLevel.full ? "" : ", " + level), o.failed == null && frames > 60 && (s.hero == Power.none || level == PowerLevel.off ? shown == 0 : shown > 40), $"{frames} frames, software drawing: {slow}, {total / Math.Max(1, frames - 6):0.0} ms each (8 of them waiting), longest {worst:0} ms, power shown in {shown}, biggest window {big.Width} x {big.Height}, {pixels / Math.Max(1, frames):0} pixels on average {o.failed}");
+            }
+            foreach (var s in list) Play(s, false); card.Hide(); foreach (var s in list.Take(3)) Play(s, true); Play(list[2], true, PowerLevel.light); Play(list[2], true, PowerLevel.off);
+        }
+        File.WriteAllText(Path.Combine(dir, "heroes.txt"), log.ToString()); return ok;
     }
     sealed class Box { public MouseSample m; }
 
@@ -117,12 +263,14 @@ static class SelfTest
     public static bool StudioTest(string dir)
     {
         Directory.CreateDirectory(dir); Watch(Path.Combine(dir, "studio.txt"), 95);
-        var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown }; var model = new Model(); model.set.sounds = false; model.Select("tuxedo");
+        var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown }; var model = new Model(); model.set.sounds = false; model.set.powers = PowerLevel.full; model.Select("tuxedo");
         var s = new Studio(model); s.Show(); Exception bad = null; app.DispatcherUnhandledException += (o, e) => { bad = e.Exception; e.Handled = true; };
         void Wait(double secs) { var f = new DispatcherFrame(); var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(secs) }; t.Tick += (o, e) => { t.Stop(); f.Continue = false; }; t.Start(); Dispatcher.PushFrame(f); }
         Wait(1.5); s.Snap(Path.Combine(dir, "studio-style.png")); Shot(Path.Combine(dir, "studio-screen.png")); int steps = 0;
-        foreach (var now in s.ClickEverything()) { step = now; Wait(0.06); steps++; if (now == "cursor tab") { Wait(0.4); s.Snap(Path.Combine(dir, "studio-cursor.png")); } if (now == "style Emoji") { Wait(0.4); s.Snap(Path.Combine(dir, "studio-emoji.png")); } if (bad != null) { Check(now, false, bad); break; } }
+        foreach (var now in s.ClickEverything()) { step = now; Wait(0.06); steps++; if (now == "cursor tab") { Wait(0.4); s.Snap(Path.Combine(dir, "studio-cursor.png")); } if (now == "style Emoji") { Wait(0.4); s.Snap(Path.Combine(dir, "studio-emoji.png")); } if (now == "style Voltpaw") { s.Do(Act.run, true); Wait(0.8); s.Snap(Path.Combine(dir, "studio-hero.png")); } if (bad != null) { Check(now, false, bad); break; } }
         Check("every button works", bad == null, steps + " presses");
+        var picked = s.Paint(Mood.Part.accent); model.Select("frostbun"); Wait(0.8); Check("the window takes the character's colours", s.Paint(Mood.Part.accent) == Mood.Of(model.Current)[Mood.Part.accent] && s.Paint(Mood.Part.accent) != picked && bad == null, bad);
+        step = "colour picker"; var picker = s.OpenPicker(); Wait(0.3); Check("the colour picker opens", picker != null && picker.IsOpen && bad == null, bad); if (picker != null) picker.IsOpen = false;
         step = "own styles"; model.Select("fox"); model.Edit(x => x.fur = "3366FF"); model.Add(Style.Surprise()); Wait(0.6); s.Snap(Path.Combine(dir, "studio-own.png")); Check("own styles appear", model.custom.Count == 2 && bad == null, bad);
         step = "closing"; s.Close(); Wait(0.2); Check("closes", bad == null, bad); File.WriteAllText(Path.Combine(dir, "studio.txt"), log.ToString()); return ok;
     }

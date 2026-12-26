@@ -35,15 +35,23 @@ Clicks, scrolling, purring and dizzy falls have soft sound effects, and each ani
 
 It also has a ball of yarn you can throw around the screen (in the same menu).
 
+On Windows, the cat hides while a game, video or slide show fills the screen. You can turn that off in the **Cursor** tab.
+
 ## 12 characters
 
 ![The built-in characters](docs/characters.png)
 
-## 6 superheroes (Mac only for now)
+## 5 creatures (Windows only for now)
+
+![Panda, Penguin, Phoenix, Dragon and Golden Loong](docs/creatures.png)
+
+The panda, penguin, phoenix, dragon and eastern dragon each have their own body, moves and voice. The penguin waddles, and slides on its belly when it hurries. The phoenix and the dragons fly, and leave fire or lightning behind. Styles made with them don't open in the Mac app yet.
+
+## 6 superheroes
 
 ![Voltpaw, Emberfox, Frostbun, Bouldor, Duskclaw and Novahound](docs/heroes.png)
 
-Move fast or click to see their powers: lightning, fire, ice, earthquakes, shadow smoke and stars. They're at the end of the **Styles** row. You can also give a cape, a hero suit or a power to your own characters.
+Move fast or click to see their powers: lightning, fire, ice, earthquakes, shadow smoke and stars. They're at the end of the **Styles** row. You can also give a cape, a hero suit or a power to your own characters. On Windows, the **Cursor** tab can make the powers lighter or turn them off. They are lighter by themselves over Remote Desktop.
 
 [Watch them in action](https://www.youtube.com/shorts/15-0VEQwVsY)
 
@@ -66,7 +74,7 @@ Change the colours, pattern, eyes, ears, tail and accessories, use any emoji or 
 | `Style.swift` | The built-in characters |
 | `Powers.swift` | The superheroes' powers |
 
-The Windows version is in `windows/` (C#, no extra packages). `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
+The Windows version is in `windows/` (C#, no extra packages). `Creatures.cs` has the birds and dragons. `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
 
 On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
 

@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 
 static class Native
 {
@@ -50,12 +51,29 @@ static class Native
     [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr h, int id, int mods, int key);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("user32.dll", SetLastError = true)] public static extern int SendInput(int n, MOUSEINPUT[] i, int size);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr m, int type, out uint x, out uint y);
     [DllImport("dwmapi.dll")] public static extern int DwmFlush();
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
     [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint ms);
 
     public static double Scale(POINT p) => GetDpiForMonitor(MonitorFromPoint(p, 2), 0, out var x, out _) == 0 && x > 0 ? x / 96.0 : 1;
+    public static bool Remote => GetSystemMetrics(0x1000) != 0;
+
+    /// Does this window fill the whole screen, the way games, videos and slide shows do? The desktop, Alt+Tab and Start fill it too, but don't count.
+    public static bool FullScreen(IntPtr w, IntPtr monitor, bool told)
+    {
+        var i = new MONITORINFO { size = 40 }; if (w == IntPtr.Zero || !GetMonitorInfo(monitor, ref i) || !GetWindowRect(w, out var r) || !Fills(r, i.all, GetWindowLong(w, -16), told)) return false;
+        GetWindowThreadProcessId(GetShellWindow(), out var shell); GetWindowThreadProcessId(w, out var owner); if (owner == shell) return false;
+        var name = new StringBuilder(64); GetClassName(w, name, 64); return name.ToString() != "Windows.UI.Core.CoreWindow";
+    }
+    /// A maximized window can cover the screen as well when the taskbar is hidden, but it keeps its title bar or its edges. `told`: Windows says a full-screen app is running.
+    public static bool Fills(RECT w, RECT screen, int style, bool told) => w.l <= screen.l && w.t <= screen.t && w.r >= screen.r && w.b >= screen.b && (told || (style & 0xC00000) != 0xC00000 && (style & 0x40000) == 0);
 }
 
 /// Swaps Windows' arrow for a dot (or for nothing). Text, hand and resize pointers carry meaning, so those stay as they are.

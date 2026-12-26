@@ -31,17 +31,17 @@ sealed unsafe class Renderer
     public static Renderer Shared { get { lock (gate) return shared ?? (shared = new Renderer()); } }
     public bool Software { get; private set; }
 
-    IntPtr dev, ctx, vs, ps, cbU, cbP;
+    IntPtr dev, ctx, vs, ps, cbU, cbP, sparkVs, sparkPs, cbView, cbSparks, blend; Target glow;
     sealed class Target { public int w, h; public IntPtr tex, rtv, staging; public long used; }
     readonly List<Target> targets = new List<Target>(); long clock;
 
     [StructLayout(LayoutKind.Sequential)] struct Tex2D { public int w, h, mips, array, format, sampleCount, sampleQuality, usage, bind, cpu, misc; }
     [StructLayout(LayoutKind.Sequential)] struct Buf { public int size, usage, bind, cpu, misc, stride; }
     [StructLayout(LayoutKind.Sequential)] struct Mapped { public IntPtr data; public int row, depth; }
+    [StructLayout(LayoutKind.Sequential)] struct Box { public int left, top, front, right, bottom, back; }
     [StructLayout(LayoutKind.Sequential)] struct Viewport { public float x, y, w, h, min, max; }
 
     [DllImport("d3d11.dll")] static extern int D3D11CreateDevice(IntPtr adapter, int type, IntPtr sw, uint flags, IntPtr levels, uint nLevels, uint sdk, out IntPtr dev, out int level, out IntPtr ctx);
-    [DllImport("d3dcompiler_47.dll")] static extern int D3DCompile(byte[] src, IntPtr n, string name, IntPtr defines, IntPtr include, string entry, string target, uint f1, uint f2, out IntPtr code, out IntPtr errors);
 
     static void* Fn(IntPtr o, int i) => (*(void***)o)[i];
     static void Ok(int hr, string what) { if (hr < 0) throw new InvalidOperationException(what + " failed (0x" + hr.ToString("X8") + ")"); }
@@ -54,25 +54,25 @@ sealed unsafe class Renderer
         int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out dev, out _, out ctx);
         Software = hr < 0;
         if (hr < 0) Ok(D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out dev, out _, out ctx), "Starting Direct3D 11");
-        IntPtr a = Compile("vs", "vs_4_0"), b = Compile("fs", "ps_4_0"), s;
-        Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 12))(dev, Ptr(a), Size(a), IntPtr.Zero, &s), "Vertex shader"); vs = s;
-        Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 15))(dev, Ptr(b), Size(b), IntPtr.Zero, &s), "Pixel shader"); ps = s;
-        Release(ref a); Release(ref b);
-        cbU = Buffer(sizeof(Uniforms)); cbP = Buffer(sizeof(Prim) * 100);
+        cbU = Buffer(sizeof(Uniforms)); cbP = Buffer(sizeof(Prim) * 100); cbView = Buffer(sizeof(V4)); cbSparks = Buffer(sizeof(Spark) * Batch);
+        Shaders("cat", out vs, out ps); Shaders("sparks", out sparkVs, out sparkPs);
+        // Colours are premultiplied: new + old * (1 - new alpha)
+        int* d = stackalloc int[2 + 8 * 8]; for (int i = 0; i < 8; i++) { int* t = d + 2 + i * 8; t[0] = i == 0 ? 1 : 0; t[1] = t[4] = 2; t[2] = t[5] = 6; t[3] = t[6] = 1; t[7] = 15; }
+        d[0] = d[1] = 0; IntPtr p; Ok(((delegate* unmanaged[Stdcall]<IntPtr, int*, IntPtr*, int>)Fn(dev, 20))(dev, d, &p), "Blending"); blend = p;
     }
+    /// The .hlsl files are compiled while the app is built (see CatCursor.csproj), so starting is quick.
+    void Shaders(string name, out IntPtr vertex, out IntPtr pixel)
+    {
+        byte[] a = Code(name + "-vs"), b = Code(name + "-fs"); IntPtr s;
+        fixed (byte* p = a) Ok(((delegate* unmanaged[Stdcall]<IntPtr, byte*, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 12))(dev, p, (IntPtr)a.Length, IntPtr.Zero, &s), "Vertex shader"); vertex = s;
+        fixed (byte* p = b) Ok(((delegate* unmanaged[Stdcall]<IntPtr, byte*, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 15))(dev, p, (IntPtr)b.Length, IntPtr.Zero, &s), "Pixel shader"); pixel = s;
+    }
+    static byte[] Code(string name) { using (var r = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) using (var m = new MemoryStream()) { r.CopyTo(m); return m.ToArray(); } }
     void Reset()        // the graphics driver was updated or crashed: start over
     {
         foreach (var t in targets) Free(t);
-        targets.Clear(); Release(ref cbU); Release(ref cbP); Release(ref vs); Release(ref ps); Release(ref ctx); Release(ref dev); Create();
-    }
-    static IntPtr Ptr(IntPtr blob) => ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr>)Fn(blob, 3))(blob);
-    static IntPtr Size(IntPtr blob) => ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr>)Fn(blob, 4))(blob);
-    static IntPtr Compile(string entry, string target)
-    {
-        byte[] src; using (var r = Assembly.GetExecutingAssembly().GetManifestResourceStream("cat.hlsl")) using (var m = new MemoryStream()) { r.CopyTo(m); src = m.ToArray(); }
-        int hr = D3DCompile(src, (IntPtr)src.Length, "cat.hlsl", IntPtr.Zero, IntPtr.Zero, entry, target, 1 << 15, 0, out var code, out var err);
-        if (hr < 0) throw new InvalidOperationException("Shader: " + (err == IntPtr.Zero ? hr.ToString("X8") : Marshal.PtrToStringAnsi(Ptr(err))));
-        Release(ref err); return code;
+        targets.Clear(); if (glow != null) { Free(glow); glow = null; }
+        Release(ref sparkVs); Release(ref sparkPs); Release(ref cbView); Release(ref cbSparks); Release(ref blend); Release(ref cbU); Release(ref cbP); Release(ref vs); Release(ref ps); Release(ref ctx); Release(ref dev); Create();
     }
     IntPtr Buffer(int size)
     {
@@ -86,16 +86,24 @@ sealed unsafe class Renderer
         if (t == null)
         {
             if (targets.Count >= 6) { targets.Sort((a, b) => a.used.CompareTo(b.used)); Free(targets[0]); targets.RemoveAt(0); }
-            t = new Target { w = w, h = h }; IntPtr p;
+            t = Make(w, h); targets.Add(t);
+        }
+        t.used = ++clock; return t;
+    }
+    Target Make(int w, int h)
+    {
+        var t = new Target { w = w, h = h }; IntPtr p;
+        try
+        {
             var make = (delegate* unmanaged[Stdcall]<IntPtr, Tex2D*, IntPtr, IntPtr*, int>)Fn(dev, 5);
             var d = new Tex2D { w = w, h = h, mips = 1, array = 1, format = 87, sampleCount = 1, bind = 0x20 };       // BGRA, render target
             Ok(make(dev, &d, IntPtr.Zero, &p), "Texture"); t.tex = p;
             d.usage = 3; d.bind = 0; d.cpu = 0x20000;                                                                  // staging, readable
             Ok(make(dev, &d, IntPtr.Zero, &p), "Readback texture"); t.staging = p;
             Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 9))(dev, t.tex, IntPtr.Zero, &p), "Render target"); t.rtv = p;
-            targets.Add(t);
+            return t;
         }
-        t.used = ++clock; return t;
+        catch (InvalidOperationException) { Free(t); throw; }
     }
 
     /// Fills the surface with one frame. `ox`, `oy` is the canvas point at the bottom left corner.
@@ -133,6 +141,54 @@ sealed unsafe class Renderer
         if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, int, uint, Mapped*, int>)Fn(ctx, 14))(ctx, t.staging, 0, 1, 0, &m) < 0) return false;
         for (int y = 0; y < to.h; y++) System.Buffer.MemoryCopy((byte*)m.data + y * m.row, (byte*)to.bits + y * to.w * 4, to.w * 4, to.w * 4);
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, void>)Fn(ctx, 15))(ctx, t.staging, 0);
+        return true;
+    }
+
+    const int Batch = 1024;                         // as many as sparks.hlsl has room for
+    readonly Spark[] batch = new Spark[Batch];
+    /// Fills the top left `w` x `h` pixels of the surface with sparks. `view` is the part of the world they show: x, y, width, height, y up.
+    public void Draw(List<Spark> all, Surface to, int w, int h, V4 view)
+    {
+        lock (this)
+        {
+            if (!Try(all, to, w, h, view)) { Reset(); if (!Try(all, to, w, h, view)) throw new InvalidOperationException("The graphics driver stopped responding"); }
+        }
+    }
+    /// Lets go of the picture that sparks are drawn on. It is made again when needed.
+    public void Forget() { lock (this) if (glow != null) { Free(glow); glow = null; } }
+    bool Try(List<Spark> all, Surface to, int w, int h, V4 view)
+    {
+        // One picture that only grows, because the sparks cover a different area in every frame.
+        if (glow == null || glow.w < w || glow.h < h)
+        {
+            int gw = Math.Max(to.w, glow?.w ?? 0), gh = Math.Max(to.h, glow?.h ?? 0); if (glow != null) { Free(glow); glow = null; }
+            try { glow = Make(gw, gh); } catch (InvalidOperationException) { return false; }
+        }
+        IntPtr rtv = glow.rtv; var v = new Viewport { w = w, h = h, max = 1 }; float* zero = stackalloc float[4]; zero[0] = zero[1] = zero[2] = zero[3] = 0;
+        IntPtr* cbs = stackalloc IntPtr[2]; cbs[0] = cbView; cbs[1] = cbSparks;
+        var update = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, void*, uint, uint, void>)Fn(ctx, 48);
+        var mix = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, uint, void>)Fn(ctx, 35);
+        update(ctx, cbView, 0, IntPtr.Zero, &view, 0, 0);
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, float*, void>)Fn(ctx, 50))(ctx, rtv, zero);
+        ((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, IntPtr, void>)Fn(ctx, 33))(ctx, 1, &rtv, IntPtr.Zero);
+        ((delegate* unmanaged[Stdcall]<IntPtr, uint, Viewport*, void>)Fn(ctx, 44))(ctx, 1, &v);
+        ((delegate* unmanaged[Stdcall]<IntPtr, int, void>)Fn(ctx, 24))(ctx, 5);                                         // triangle strip
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, uint, void>)Fn(ctx, 11))(ctx, sparkVs, IntPtr.Zero, 0);
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, uint, void>)Fn(ctx, 9))(ctx, sparkPs, IntPtr.Zero, 0);
+        ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, void>)Fn(ctx, 7))(ctx, 0, 2, cbs);
+        mix(ctx, blend, IntPtr.Zero, 0xFFFFFFFF);
+        for (int at = 0; at < all.Count; at += Batch)
+        {
+            int n = Math.Min(Batch, all.Count - at); all.CopyTo(at, batch, 0, n);
+            fixed (Spark* p = batch) update(ctx, cbSparks, 0, IntPtr.Zero, p, 0, 0);
+            ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, uint, uint, void>)Fn(ctx, 21))(ctx, 4, (uint)n, 0, 0);
+        }
+        mix(ctx, IntPtr.Zero, IntPtr.Zero, 0xFFFFFFFF);                                                                 // the cat is drawn without blending
+        var box = new Box { right = w, bottom = h, back = 1 }; Mapped m;
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, uint, uint, uint, IntPtr, uint, Box*, void>)Fn(ctx, 46))(ctx, glow.staging, 0, 0, 0, 0, glow.tex, 0, &box);
+        if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, int, uint, Mapped*, int>)Fn(ctx, 14))(ctx, glow.staging, 0, 1, 0, &m) < 0) return false;
+        for (int y = 0; y < h; y++) System.Buffer.MemoryCopy((byte*)m.data + y * m.row, (byte*)to.bits + y * to.w * 4, w * 4, w * 4);
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, void>)Fn(ctx, 15))(ctx, glow.staging, 0);
         return true;
     }
 }
