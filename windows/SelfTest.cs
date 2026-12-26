@@ -241,6 +241,7 @@ static class SelfTest
         for (int i = 0; i < 6; i++) { Send(0, 0, -120, 0x800); Thread.Sleep(60); } Thread.Sleep(300); Check("hears scrolling", Saw(Act.roll));
         o.ToggleYarn(); Thread.Sleep(500); Check("throws the yarn", o.HasYarn && o.failed == null); Shot(Path.Combine(dir, "yarn.png")); o.ToggleYarn(); Thread.Sleep(300); Check("puts the yarn away", !o.HasYarn);
         model.set.hidePointer = false; Thread.Sleep(500); Check("shows the arrow when asked", SystemPointer.Fingerprint() == arrow); model.set.hidePointer = true; Thread.Sleep(500);
+        o.shut = true; Thread.Sleep(500); Check("gives the arrow back while Windows shows a screen of its own", SystemPointer.Fingerprint() == arrow); o.shut = false; Thread.Sleep(500); Check("and takes it again afterwards", SystemPointer.Fingerprint() == dot);
         o.Stop(); Check("gives the arrow back", SystemPointer.Fingerprint() == arrow); Check("no errors", o.failed == null, o.failed);
         File.WriteAllText(Path.Combine(dir, "screen.txt"), log.ToString()); return ok;
     }

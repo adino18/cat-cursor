@@ -9,6 +9,8 @@ using System.Threading;
 using System.Windows.Forms;
 using System.Windows.Threading;
 
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 static class Program
 {
     public static readonly string Exe = Process.GetCurrentProcess().MainModule.FileName;
@@ -16,10 +18,12 @@ static class Program
     static Tray tray;
 
     [DllImport("kernel32.dll")] static extern bool AttachConsole(int pid);
+    [DllImport("kernel32.dll")] static extern bool SetDefaultDllDirectories(int flags);
 
     [STAThread]
     static int Main(string[] args)
     {
+        SetDefaultDllDirectories(0x800 | 0x400);        // only Windows' own DLLs, never one that somebody left next to the app, for example in the Downloads folder
         string After(string flag) { int i = Array.IndexOf(args, flag); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         if (After("--guard") is string pid) return Guard(int.Parse(pid));
         bool testing = args.Any(a => a.EndsWith("test") || a == "--sheet" || a == "--heroes" || a == "--creatures" || a == "--icon");

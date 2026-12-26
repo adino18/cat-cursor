@@ -61,6 +61,8 @@ sealed class Overlay
     public volatile bool HasYarn;
     /// Self-test only: replaces the real mouse, and sees every finished frame.
     public Func<double, MouseSample?> script; public Action<double, Surface, Follower> watch; public Action done;
+    /// Self-test only: as if Windows had switched to a screen of its own.
+    public volatile bool shut;
     public Exception failed;
 
     public Overlay(Model m) { model = m; }
@@ -90,10 +92,12 @@ sealed class Overlay
                 while (Native.PeekMessage(out var msg, IntPtr.Zero, 0, 0, 1)) { Native.TranslateMessage(ref msg); Native.DispatchMessage(ref msg); }
                 while (todo.TryDequeue(out var job)) job();
                 double now = clock.Elapsed.TotalSeconds, dt = Math.Max(0.001, Math.Min(0.05, now - before)); before = now; slow += dt; raise += dt;
-                Native.GetCursorPos(out at);
+                // While Windows asks for permission, or the computer is locked, it shows a screen of its own. The cat can't go there, but a changed pointer
+                // does, and is then hard or impossible to see. So the arrow is given back until this screen returns. Asking where the pointer is fails meanwhile.
+                bool here = Native.GetCursorPos(out var spot) && !shut || script != null; if (here) at = spot; else { away = true; slow = 1; }
                 var ci = new Native.CURSORINFO { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.CURSORINFO)) }; bool known = Native.GetCursorInfo(ref ci);
 
-                if (slow > 0.2)     // things that only need checking a few times a second
+                if (here && slow > 0.2)     // things that only need checking a few times a second
                 {
                     slow = 0; swapped = Native.GetSystemMetrics(23) != 0; remote = Native.Remote;
                     double s2 = Native.Scale(at); if (s2 != S) { follower.jump(new P2(follower.pos.x * S / s2, follower.pos.y * S / s2)); power.powers.Clear(); S = s2; }     // moved to a screen with another zoom level
@@ -119,7 +123,7 @@ sealed class Overlay
                 double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps;
                 var was = follower.pos; follower.step(dt, m);
                 if (script == null && !away && follower.cue is Act cue) model.Sound(cue);
-                if (follower.idle < 0.05) typing = false;
+                if (follower.idle < 0.05 || !here) typing = false;
 
                 // The arrow becomes the dot. Asked again now and then, because Windows reloads its pointers when the theme changes.
                 string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing ? "dot" : "none") + S;
