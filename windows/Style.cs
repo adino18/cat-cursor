@@ -5,9 +5,10 @@ using System.Linq;
 using System.Reflection;
 
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
-enum Animal { cat, fox, bunny, bear, dog, panda, penguin, phoenix, dragon, loong, picture }     // cat.hlsl knows them by number
+enum Animal { cat, fox, bunny, bear, dog, panda, penguin, phoenix, dragon, loong, tiger, leopard, lion, wolf, husky, redpanda, picture }     // cat.hlsl knows them by number
 enum Pattern { solid, tabby, tuxedo, patches, points, spots, suit, hood }
-enum Accessory { none, collar, bow, santa, cape }
+enum Accessory { none, collar, bow, santa, cape, scarf, sweater, hoodie, star, overalls, skirt }     // and these. The Santa hat is a hat now: here it is only for styles from the Mac
+enum Hat { none, santa, crown, leaf, beanie, cap, wizard, flowers, headphones, shades }
 enum Power { none, lightning, fire, ice, quake, shadow, stars }
 
 /// Everything that makes one character look different from another. Colours are "RRGGBB".
@@ -28,14 +29,30 @@ sealed class Style
     public float chub = 1, head = 1, ears = 1, tail = 1, fluff = 1;
     public string word = "MEOW!", emoji = "\U0001F438", imageFile = null;
     public Power hero = Power.none;
+    public Hat hat = Hat.none;
+    public string hatColor = "D8392F";
 
     public static string[] AnimalLabels => Enum.GetNames(typeof(Animal)).Select(n => Lang.L("animal." + n)).ToArray();
     public static string[] PatternLabels => Enum.GetNames(typeof(Pattern)).Select(n => Lang.L("pattern." + n)).ToArray();
-    public static string[] AccessoryLabels => Enum.GetNames(typeof(Accessory)).Select(n => Lang.L("wear." + n)).ToArray();
+    /// Everything that is worn around the neck or on the body.
+    public static readonly Accessory[] Clothes = ((Accessory[])Enum.GetValues(typeof(Accessory))).Where(x => x != Accessory.santa).ToArray();
+    public static string[] AccessoryLabels => Clothes.Select(n => Lang.L("wear." + n)).ToArray();
+    public static string[] HatLabels => Enum.GetNames(typeof(Hat)).Select(n => Lang.L("hat." + n)).ToArray();
     public static string[] PowerLabels => Enum.GetNames(typeof(Power)).Select(n => Lang.L("power." + n)).ToArray();
-    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "NOM NOM!", "NOOT!", "SKREE!", "RAWR!", "GRRR!", "HEY!" }[(int)a];
+    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "NOM NOM!", "NOOT!", "SKREE!", "RAWR!", "GRRR!", "GROWL!", "HISS!", "ROAR!", "AWOO!", "AROO!", "EEP!", "HEY!" }[(int)a];
     /// These have markings of their own, which show when the pattern is "solid".
-    public static bool Marked(Animal a) => a >= Animal.panda && a <= Animal.loong;
+    public static bool Marked(Animal a) => a >= Animal.panda && a != Animal.picture;
+    /// These are built like the cat, with a coat, ears, snout and tail of their own. The inner colour is their belly and cheeks too.
+    public static bool Wild(Animal a) => a >= Animal.tiger && a <= Animal.redpanda;
+    public static bool BigCat(Animal a) => a >= Animal.tiger && a <= Animal.lion;
+    /// A long snout, always with a dark nose on its tip.
+    public static bool Snout(Animal a) => a == Animal.fox || a == Animal.dog || a == Animal.wolf || a == Animal.husky;
+    /// How bushy the tail is when somebody becomes this animal.
+    public static float Fluff(Animal a) => a == Animal.fox ? 2.4f : a == Animal.wolf ? 2.1f : a == Animal.husky ? 2.3f : a == Animal.redpanda ? 2.5f : 1;
+    /// The colour people expect of a hat. It is used until somebody picks another one.
+    public static string HatTint(Hat h) => new[] { "D8392F", "D8392F", "F6C443", "EBDCA8", "3E8EDE", "E2483D", "5B3FA8", "F27FA5", "F25C7A", "20232B" }[(int)h];
+    /// These sit on top of the head, where others have horns or a crest.
+    public static bool Covers(Hat h) => h >= Hat.santa && h <= Hat.wizard;
     public static bool Bird(Animal a) => a == Animal.penguin || a == Animal.phoenix;
     public static bool Drake(Animal a) => a == Animal.dragon || a == Animal.loong;
     public static bool Bear(Animal a) => a == Animal.bear || a == Animal.panda;
@@ -51,7 +68,7 @@ sealed class Style
         new Style { id = "bunny", name = "Bunny", animal = Animal.bunny, fur = "FFF9F3", fur2 = "F3DCD3", eye = "3A2B2B", pupil = "241919", pupilSize = 0.9f, outline = "D9C6BF", inner = "F6B8BE", nose = true, accent = "F08CA0", word = "SQUEAK!" },
         new Style { id = "bear", name = "Bear", animal = Animal.bear, fur = "8A5A3A", fur2 = "D9B48C", eye = "20130C", pupil = "160C07", pupilSize = 0.9f, eyeSize = 0.8f, inner = "D9B48C", nose = true, chub = 1.18f, word = "ROAR!" },
         new Style { id = "puppy", name = "Puppy", animal = Animal.dog, pattern = Pattern.patches, fur = "FFF4E2", fur2 = "A86A3D", eye = "2A1B12", pupil = "1B110B", pupilSize = 0.9f, outline = "CDB79C", inner = "A86A3D", nose = true, accessory = Accessory.collar, accessoryColor = "3E8EDE", word = "WOOF!" },
-        new Style { id = "santa", name = "Santa Paws", accessory = Accessory.santa },
+        new Style { id = "santa", name = "Santa Paws", hat = Hat.santa },
         new Style { id = "frog", name = "Emoji", animal = Animal.picture, word = "RIBBIT!" },
         // Birds have their beak and feet in the inner colour, dragons their horns. The accessory colour is also a dragon's wings and spines, and the tips of a phoenix.
         new Style { id = "panda", name = "Panda", animal = Animal.panda, fur = "FFFDF8", fur2 = "23242B", eye = "FFFFFF", pupil = "14151A", pupilSize = 0.78f, eyeSize = 0.85f, outline = "C6C9D1", inner = "23242B", nose = true, accent = "6DBE5B", chub = 1.18f, word = "NOM NOM!" },
@@ -59,6 +76,13 @@ sealed class Style
         new Style { id = "phoenix", name = "Phoenix", animal = Animal.phoenix, fur = "E2381F", fur2 = "FFC233", eye = "FFFFFF", pupil = "2A0D08", pupilSize = 0.76f, eyeSize = 0.9f, inner = "F59A14", accent = "FF7A1A", accessoryColor = "FFE066", word = "SKREE!", hero = Power.fire },
         new Style { id = "dragon", name = "Dragon", animal = Animal.dragon, fur = "3FAE5C", fur2 = "FFEDB0", eye = "FFFFFF", pupil = "14251A", pupilSize = 0.74f, inner = "FFF3D2", accent = "FFB52E", accessoryColor = "FF6B2C", word = "RAWR!", hero = Power.fire },
         new Style { id = "loong", name = "Golden Loong", animal = Animal.loong, fur = "F3B52B", fur2 = "FFF1C4", eye = "FFFFFF", pupil = "3A1408", pupilSize = 0.74f, inner = "A65A2A", accent = "FFD84A", accessoryColor = "D9332A", word = "GRRR!", hero = Power.lightning },
+        // The wild ones: fur2 is the stripes, rosettes, mane or mask.
+        new Style { id = "tiger", name = "Tiger", animal = Animal.tiger, fur = "F3892B", fur2 = "2B1A14", eye = "FFFFFF", pupil = "1F140C", pupilSize = 0.72f, eyeSize = 0.9f, inner = "FFF5E6", nose = true, accent = "FFB43A", chub = 1.12f, word = "GROWL!" },
+        new Style { id = "leopard", name = "Leopard", animal = Animal.leopard, fur = "F0B94F", fur2 = "3B2519", eye = "FFFFFF", pupil = "22160C", pupilSize = 0.7f, eyeSize = 0.9f, inner = "FFF4DD", nose = true, accent = "FFC94D", word = "HISS!" },
+        new Style { id = "lion", name = "Lion", animal = Animal.lion, fur = "EDB05A", fur2 = "9A5226", eye = "FFFFFF", pupil = "26160C", pupilSize = 0.74f, eyeSize = 0.88f, inner = "FFEBC8", nose = true, accent = "FFB648", chub = 1.1f, word = "ROAR!" },
+        new Style { id = "wolf", name = "Wolf", animal = Animal.wolf, fur = "8A94A2", fur2 = "454E5C", eye = "FFD25A", pupil = "14171C", pupilSize = 0.52f, eyeSize = 0.88f, inner = "F1F3F5", nose = true, accent = "7FB2E8", fluff = 2.1f, word = "AWOO!" },
+        new Style { id = "husky", name = "Husky", animal = Animal.husky, fur = "4A5364", fur2 = "FFFFFF", eye = "58BDF2", pupil = "10151C", pupilSize = 0.5f, eyeSize = 0.92f, outline = "D5DAE2", inner = "F3BDB8", nose = true, accent = "58BDF2", fluff = 2.3f, word = "AROO!" },
+        new Style { id = "redpanda", name = "Red Panda", animal = Animal.redpanda, fur = "CB5A2B", fur2 = "38201A", eye = "FFFFFF", pupil = "1C100C", pupilSize = 0.86f, eyeSize = 0.82f, inner = "FFF3E2", nose = true, accent = "FF9150", chub = 1.08f, tail = 1.05f, fluff = 2.5f, word = "EEP!" },
         // Heroes: fur2 is the suit, accessoryColor the cape and boots, accent the power.
         new Style { id = "voltpaw", name = "Voltpaw", pattern = Pattern.hood, fur = "FFD9A0", fur2 = "4B2A9B", eye = "FFFFFF", pupil = "1B1036", pupilSize = 0.72f, inner = "FFC83D", nose = true, accent = "27C4F5", accessory = Accessory.cape, accessoryColor = "FFC21F", word = "ZAP!", hero = Power.lightning },
         new Style { id = "emberfox", name = "Emberfox", animal = Animal.fox, pattern = Pattern.suit, fur = "E2642B", fur2 = "2C2A33", eye = "FFFFFF", pupil = "1A0E0A", pupilSize = 0.75f, eyeSize = 0.95f, inner = "3A2019", nose = true, accent = "FF7A1A", accessory = Accessory.cape, accessoryColor = "E8352B", ears = 1.05f, tail = 1.05f, fluff = 2.6f, word = "FWOOSH!", hero = Power.fire },
@@ -70,7 +94,7 @@ sealed class Style
     /// What people read. A style is saved with its English words, and words somebody typed are never translated.
     public string Title { get { var b = Builtins.FirstOrDefault(x => x.id == id); return b != null && b.name == name ? Lang.L("style." + id) : name; } }
     public string Says => Words.TryGetValue(word ?? "", out var k) ? Lang.L("word." + k) : word;
-    static readonly Dictionary<string, string> Words = new Dictionary<string, string> { ["MEOW!"] = "meow", ["YIP!"] = "yip", ["SQUEAK!"] = "squeak", ["ROAR!"] = "roar", ["WOOF!"] = "woof", ["HEY!"] = "hey", ["RIBBIT!"] = "ribbit", ["ZAP!"] = "zap", ["FWOOSH!"] = "fwoosh", ["BRRR!"] = "brrr", ["BOOM!"] = "boom", ["POOF!"] = "poof", ["TA-DA!"] = "tada", ["NOM NOM!"] = "nomnom", ["NOOT!"] = "noot", ["SKREE!"] = "skree", ["RAWR!"] = "rawr", ["GRRR!"] = "grrr" };
+    static readonly Dictionary<string, string> Words = new Dictionary<string, string> { ["MEOW!"] = "meow", ["YIP!"] = "yip", ["SQUEAK!"] = "squeak", ["ROAR!"] = "roar", ["WOOF!"] = "woof", ["HEY!"] = "hey", ["RIBBIT!"] = "ribbit", ["ZAP!"] = "zap", ["FWOOSH!"] = "fwoosh", ["BRRR!"] = "brrr", ["BOOM!"] = "boom", ["POOF!"] = "poof", ["TA-DA!"] = "tada", ["NOM NOM!"] = "nomnom", ["NOOT!"] = "noot", ["SKREE!"] = "skree", ["RAWR!"] = "rawr", ["GRRR!"] = "grrr", ["GROWL!"] = "growl", ["HISS!"] = "hiss", ["AWOO!"] = "awoo", ["AROO!"] = "aroo", ["EEP!"] = "eep" };
     public bool IsBuiltin => Builtins.Any(b => b.id == id);
     public Style Copy() => (Style)MemberwiseClone();
 
@@ -84,9 +108,10 @@ sealed class Style
         foreach (var f in Fields)
         {
             var v = f.GetValue(this);
-            if (v == null || v is Power.none) continue;      // the Mac app leaves "no power" out too
+            if (v == null || v is Power.none || v is Hat.none) continue;      // the Mac app leaves "no power" out too
             d[f.Name] = v is Pattern p ? (int)p : v is Enum ? v.ToString() : v;
         }
+        if (hat == Hat.santa && accessory == Accessory.none) d["accessory"] = "santa";      // that is how the Mac app knows it
         return d;
     }
     public static Style FromJson(IDictionary<string, object> d)
@@ -99,6 +124,7 @@ sealed class Style
             else if (f.FieldType == typeof(float)) { var x = Convert.ToSingle(v); if (!float.IsNaN(x) && !float.IsInfinity(x)) f.SetValue(s, x); }
             else f.SetValue(s, Convert.ChangeType(v, f.FieldType));
         }
+        if (s.accessory == Accessory.santa) { if (s.hat == Hat.none) { s.hat = Hat.santa; s.hatColor = s.accessoryColor; } s.accessory = Accessory.none; }
         return s;
     }
 
@@ -107,16 +133,16 @@ sealed class Style
     static T Pick<T>(params T[] l) => l[R.Next(l.Length)];
     public static Style Surprise()
     {
-        var s = new Style { name = Pick(Lang.L("surprise.names").Split(',', '，', '、').Select(x => x.Trim()).Where(x => x != "").DefaultIfEmpty("Biscuit").ToArray()), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog, Animal.panda, Animal.penguin, Animal.phoenix, Animal.dragon, Animal.loong) };
+        var s = new Style { name = Pick(Lang.L("surprise.names").Split(',', '，', '、').Select(x => x.Trim()).Where(x => x != "").DefaultIfEmpty("Biscuit").ToArray()), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog, Animal.panda, Animal.penguin, Animal.phoenix, Animal.dragon, Animal.loong, Animal.tiger, Animal.leopard, Animal.lion, Animal.wolf, Animal.husky, Animal.redpanda) };
         s.word = Word(s.animal); s.pattern = Marked(s.animal) ? Pattern.solid : (Pattern)R.Next(6);       // hero suits are not picked by chance
         double h = In(0, 1); bool dark = R.Next(2) == 0;
         s.fur = Hsb(h, In(0.15, 0.7), dark ? In(0.1, 0.35) : In(0.75, 1));
         s.fur2 = Hsb(h + In(-0.08, 0.08), In(0.2, 0.7), dark ? In(0.6, 1) : In(0.3, 0.6));
         s.eye = Hsb(h + 0.5, 0.65, 0.95); s.pupil = "101010"; s.pupilSize = (float)In(0.6, 0.85);
         s.inner = Hsb(0.98, 0.3, 0.92); s.nose = R.Next(2) == 0; s.accent = s.eye;
-        s.accessory = (Accessory)R.Next(5); s.accessoryColor = Hsb(h + 0.35, 0.75, 0.85);
+        s.accessory = Pick(Clothes); s.accessoryColor = Hsb(h + 0.35, 0.75, 0.85); s.hat = R.Next(2) == 0 ? Hat.none : (Hat)R.Next(Enum.GetNames(typeof(Hat)).Length); s.hatColor = Hsb(h + 0.62, 0.65, 0.9);
         s.chub = (float)In(0.88, 1.22); s.head = (float)In(0.9, 1.15); s.ears = (float)In(0.8, 1.25); s.tail = (float)In(0.7, 1.2);
-        s.fluff = s.animal == Animal.fox ? 2.4f : (float)In(0.9, 1.9);
+        s.fluff = Fluff(s.animal) != 1 ? Fluff(s.animal) : (float)In(0.9, 1.9);
         return s;
     }
     static string Hsb(double h, double s, double b)

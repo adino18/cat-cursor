@@ -8,8 +8,8 @@ struct Prim             // one rounded bone, already projected to the screen
 {
     public V4 a, b;     // x, y, depth, radius
     public V4 sh;       // shadow end points on the ground
-    public V4 up;       // "back of the cat" direction in view space, w = blend softness
-    public V4 info;     // part, t0, t1, which ear (1 or -1), or how light a feather is
+    public V4 up;       // "back of the cat" direction in view space, w = blend softness, or below 0 for a disc: how round its rim is
+    public V4 info;     // part, t0, t1, which ear (1 or -1), or how light a feather or tuft is
 }
 [StructLayout(LayoutKind.Sequential)]
 struct Uniforms
@@ -17,9 +17,10 @@ struct Uniforms
     public V4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc;
     public V4 p1;       // pattern, outline width, eye mode, eye open
     public V4 p2;       // mouth, spinner (-1 = none), nose, eye size
-    public V4 p3;       // shadow alpha, pupil size, animal, unused
+    public V4 p3;       // shadow alpha, pupil size, animal, hat
+    public V4 hat;      // its colour, w = what is worn (Accessory)
 }
-enum Part { body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, wing, horn, crest }
+enum Part { body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, wing, horn, crest, mane, hat, trim, gold }
 
 sealed class RigFrame
 {
@@ -30,8 +31,9 @@ sealed class RigFrame
 }
 
 /// Canvas: 240 x 220 units, ground point of the cat at (120, 58), y up.
-sealed partial class Rig       // Creatures.cs has the birds and dragons
+sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardrobe.cs the hats and clothes
 {
+    public const int Most = 112;                    // how many bones cat.hlsl has room for
     public const float CanvasW = 240, CanvasH = 220, OriginX = 120, OriginY = 58;
     const float camS = 0.42f, camC = 0.9075f;       // camera looks down about 25 degrees
     public static V2 ProjectGround(float x, float y) => new V2(x, y * camS);
@@ -91,8 +93,11 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons
         Add(pose.chest, cr * 0.92f, neckEnd, 13 * hs, Part.neck, 9, dorsal);
         float R = 19 * hs;
         Add(H(-1.5f, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, Part.head, 8, U);
-        bool fox = s.animal == Animal.fox;
-        if (fox || s.animal == Animal.dog) Add(H(8, 0, -6), 10 * hs, H(fox ? 23 : 19, 0, -7), (fox ? 3.2f : 7) * hs, Part.muzzle, 5, U);
+        bool fox = s.animal == Animal.fox, wolf = s.animal == Animal.wolf, husky = s.animal == Animal.husky, bigCat = Style.BigCat(s.animal), redPanda = s.animal == Animal.redpanda;
+        if (Style.Snout(s.animal)) Add(H(8, 0, -6), 10 * hs, H(fox ? 23 : wolf ? 21.5f : husky ? 19.5f : 19, 0, -7), (fox ? 3.2f : wolf ? 4.8f : husky ? 5.4f : 7) * hs, Part.muzzle, 5, U);
+        if (bigCat) Add(H(8, 0, -7), 9.6f * hs, H(13.5f, 0, -7), 7.6f * hs, Part.muzzle, 4, U);
+        if (redPanda) Add(H(8, 0, -6), 8.5f * hs, H(15.5f, 0, -7), 4.6f * hs, Part.muzzle, 4, U);
+        if (s.animal == Animal.lion) Mane(wind);
         if (Style.Bear(s.animal)) Add(H(8, 0, -6), 9 * hs, H(15, 0, -6), 7 * hs, Part.muzzle, 3, U);
 
         // Ears
@@ -107,6 +112,7 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons
                 Add(H(-1, side * 7, 11), 6, mid, 7.2f, Part.ear, 5, F, 0, 0.5f, side);
                 Add(mid, 7.2f, tip, 3.6f, Part.ear, 3, F, 0.5f, 1, side);
             }
+            else if (bigCat) Add(H(-2, side * 12.5f, 12), 6.6f * e, H(-3 - 4 * back, side * 14.5f, 16.5f), 6.2f * e, Part.ear, 2, F, side: side);
             else if (Style.Bear(s.animal)) Add(H(-2, side * 12, 12), 7 * e, H(-3 - 4 * back, side * 14, 17), 7 * e, Part.ear, 2, F, side: side);
             else if (s.animal == Animal.dog)
             {
@@ -115,10 +121,11 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons
             }
             else
             {   // Two bones, wide in the middle, for a leaf shape instead of a spike.
-                float tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55f);
+                bool under = s.hat >= Hat.leaf && s.hat <= Hat.wizard;       // only the upper half comes through such a hat, and nothing through a leaf hat
+                float tall = ((redPanda ? 19 : 24) - 6 * back) * e * (1 - pose.tuck * 0.55f) * (s.hat == Hat.leaf ? 0.4f : 1);
                 V3 mid = H(-2.5f - 4 * back, side * (11 + 2 * back), 9 + tall * 0.5f), tip = H(-4 - 11 * back, side * (13 + 6 * back), 9 + tall);
-                Add(H(-2, side * 9, 7), 10.5f, mid, 6.9f, Part.ear, 6, F, 0, 0.5f, side);
-                Add(mid, 6.9f, tip, 1.5f + pose.tuck * 3, Part.ear, 5, F, 0.5f, 1, side);
+                Add(H(-2, side * 9, under ? 12 : 7), under ? 4 : 10.5f, mid, under ? 5.6f : 6.9f, Part.ear, 6, F, 0, 0.5f, side);
+                Add(mid, under ? 5.6f : 6.9f, tip, 1.5f + pose.tuck * 3, Part.ear, 5, F, 0.5f, 1, side);
             }
         }
 
@@ -141,8 +148,8 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons
         }
         else
         {
-            const int n = 18; float seg = 60 * s.tail * (1 - pose.tuck * 0.55f) / n;
-            float Rad(float t) => 5.2f - 2.2f * t + (s.fluff - 1) * 4.2f * sin(PI * min(1, 0.12f + t * 0.86f)) + (t == 0 ? 0.8f : 0);
+            const int n = 18; bool lion = s.animal == Animal.lion; float seg = 60 * s.tail * (1 - pose.tuck * 0.55f) / n, curl = husky ? 1.45f : 1;       // a husky carries it over its back
+            float Rad(float t) => 5.2f - 2.2f * t + (s.fluff - 1) * 4.2f * sin(PI * min(1, 0.12f + t * 0.86f)) + (t == 0 ? 0.8f : 0) + (lion ? 4.6f * sin(PI * clamp01((t - 0.76f) / 0.27f)) - 0.9f * t : 0);
             for (int i = 0; i < n; i++)
             {
                 var q = tp + new V3(-cos(el) * cos(sd), cos(el) * sin(sd), sin(el)) * seg;
@@ -152,7 +159,7 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons
                 tp = q; tail.Add(Flat(q));
                 // Curls more towards the tip, with a slow wave running down it.
                 float w = (float)i / (n - 1), share = 7f / n * (0.55f + 0.9f * w);
-                el += pose.tailCurl * 1.16f * share; sd += (pose.tailSideCurl + pose.tailWave * sin(time * 3.2f - w * 3.4f)) * share;
+                el += pose.tailCurl * curl * 1.16f * share; sd += (pose.tailSideCurl + pose.tailWave * sin(time * 3.2f - w * 3.4f)) * share;
             }
         }
 
@@ -187,14 +194,8 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons
             float r = 12.4f * max(s.chub, hs); var prev = m + fw * (r * 0.9f);
             for (int i = 1; i <= 10; i++) { float g = i / 10f * 2 * PI; var q = m + (fw * (cos(g) * 0.9f) + new V3(0, 1, 0) * sin(g)) * r; Add(prev, 2.8f, q, 2.8f, Part.acc, 0); prev = q; }
         }
-        else if (s.accessory == Accessory.santa)
-        {
-            float tilt = sin(time * 2) * 2; var prev = H(1, 12.5f, 14.5f);
-            for (int i = 1; i <= 10; i++) { float a = i / 10f * 2 * PI; var q = H(1 + 10 * -sin(a), 12.5f * cos(a), 14.5f); Add(prev, 3.6f, q, 3.6f, Part.white, 0); prev = q; }
-            Add(H(0, 0, 17), 11.5f, H(-5, 4, 33), 5.5f, Part.acc, 0);
-            Add(H(-5, 4, 33), 5.5f, H(-12, 14 + tilt, 34), 2.6f, Part.acc, 1);
-            Add(H(-13, 18 + tilt, 30), 4.8f, H(-13, 18 + tilt, 30.1f), 4.8f, Part.white, 0);
-        }
+        else Clothes(s, axis, dorsal, hr, cr, wind);
+        Headwear(s, wind);
 
         // Face frame, colours and switches for the shader
         var hc = Proj(World(H(1.2f, 0, 0))); var fur = Style.Vec(s.fur); float lum = fur.x * 0.3f + fur.y * 0.59f + fur.z * 0.11f;
@@ -205,7 +206,8 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons
         o.u.line = new V4(Line(fur.x), Line(fur.y), Line(fur.z), 1);
         o.u.p1 = new V4((int)s.pattern, 3.4f * s.outlineWidth, (int)eyes, pose.eyeOpen);
         o.u.p2 = new V4(bird ? 0 : pose.mouth, spinner, s.nose ? 1 : 0, s.eyeSize);
-        o.u.p3 = new V4(0.17f * shadow, s.pupilSize, (int)s.animal, 0);
+        o.u.p3 = new V4(0.17f * shadow, s.pupilSize, (int)s.animal, (int)s.hat);
+        o.u.hat = Style.Vec(s.hatColor); o.u.hat.w = (int)s.accessory;
         o.u.view.z = o.prims.Count; o.u.view.w = time;
         o.head = new V2(hc.x, hc.y); o.earTop = new V2(hc.x, max(Flat(H(-4, 13, 38)).y, Flat(H(-4, -13, 38)).y));
         o.paw = Flat(V3.Mix(pose.fl, pose.fr, clamp01((pose.fr.x - pose.fl.x) / 12 + 0.5f)) + new V3(5, 0, -4));

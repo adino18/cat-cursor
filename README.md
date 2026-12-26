@@ -43,6 +43,10 @@ On Windows, the cat hides while a game, video or slide show fills the screen. Yo
 
 Leave the mouse alone for a few seconds and your cat starts to play. Pick its toy in the **Cursor** tab: a ball of yarn, a wind-up mouse, a feather, a plush fish, a surprise, or nothing.
 
+![Heading a football, chasing a laser dot, a butterfly on the nose, popping bubbles, chewing a bone](docs/toys-windows.png)
+
+On Windows there are five more: a football, a laser dot, a butterfly, bubbles and a bone.
+
 ## 12 characters
 
 ![The built-in characters](docs/characters.png)
@@ -52,6 +56,18 @@ Leave the mouse alone for a few seconds and your cat starts to play. Pick its to
 ![Panda, Penguin, Phoenix, Dragon and Golden Loong](docs/creatures.png)
 
 The panda, penguin, phoenix, dragon and eastern dragon each have their own body, moves and voice. The penguin waddles, and slides on its belly when it hurries. The phoenix and the dragons fly, and leave fire or lightning behind. Styles made with them don't open in the Mac app yet.
+
+## 6 wild ones (Windows only for now)
+
+![Tiger, Leopard, Lion, Wolf, Husky and Red Panda](docs/wild.png)
+
+The tiger, leopard, lion, wolf, husky and red panda have their own coat, ears, tail and voice. They don't open in the Mac app yet either.
+
+## Hats and clothes (Windows only for now)
+
+![Ten characters in hats and clothes](docs/wardrobe.png)
+
+Everybody can wear something on the head and something on the body at the same time, each in any colour. There is a Santa hat, a crown, a Vietnamese leaf hat, a beanie, a cap, a wizard hat, a flower crown, headphones and sunglasses; and a collar, a bow, a cape, a scarf, a sweater, a hoodie, a star shirt, overalls and a dress. You find them in the settings, behind the bow. The Mac app doesn't know the new ones yet.
 
 ## 6 superheroes
 
@@ -97,7 +113,7 @@ On Windows, they are a display case: the lights take the colour of whoever stand
 | `Play.swift` | The two designs of the settings, and the Mac menu |
 | `Lang.swift` | Languages, with one file each in `Languages/` |
 
-The Windows version is in `windows/` (C#, no extra packages). `Creatures.cs` has the birds and dragons. `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
+The Windows version is in `windows/` (C#, no extra packages). `Creatures.cs` has the birds and dragons, `Wardrobe.cs` the hats and clothes. `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
 
 On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
 

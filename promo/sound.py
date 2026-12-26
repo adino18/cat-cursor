@@ -122,6 +122,17 @@ if sys.argv[1] == "app":
         "voice-phoenix": (join(0.95, (0, cry(0.3, 1150, 1750, 1500), 0.7), (0.24, cry(0.65, 1500, 2350, 1250), 1), (0.3, bell(91, 0.6), 0.18)), 0.42),
         "voice-dragon": (join(1.0, (0, growl(0.95, 88, 0.35), 1), (0.12, whoosh(0.8, 250, 1500), 0.28)), 0.8),
         "voice-loong": (join(1.3, (0, growl(1.0, 74, 0.2), 1), (0.05, bell(43, 1.2), 0.45), (0.1, bell(67, 1.1), 0.12)), 0.75)})
+    # The wild ones, later still.
+    def howl(d, *pitch):        # a long "oo" that opens a little on its highest note
+        return voice(d, pitch, [(0, 320, 750, 2300), (0.35, 480, 950, 2500), (0.8, 420, 850, 2400), (1, 300, 700, 2200)], 0.012)
+    rasp = lambda d, b: growl(d, b, 0.45) * (0.65 + 0.35 * np.sin(2 * np.pi * 43 * T(d)))
+    out.update({
+        "voice-tiger": (join(1.05, (0, rasp(0.24, 120), 0.5), (0.2, growl(0.85, 104, 0.28), 1)), 0.8),
+        "voice-leopard": (join(0.95, (0, rasp(0.3, 165), 0.8), (0.27, rasp(0.3, 150), 0.9), (0.55, rasp(0.38, 172), 1)), 0.62),
+        "voice-lion": (join(1.5, (0, growl(1.05, 80, 0.22), 1), (0.92, growl(0.5, 70, 0.3), 0.55)), 0.85),
+        "voice-wolf": (join(1.6, (0, howl(1.55, (0, 300), (0.18, 520), (0.55, 560), (0.8, 500), (1, 330)), 1)), 0.55),
+        "voice-husky": (join(1.2, (0, howl(0.42, (0, 330), (0.5, 610), (1, 420)), 0.85), (0.36, howl(0.8, (0, 400), (0.3, 690), (0.65, 560), (1, 340)), 1)), 0.55),
+        "voice-redpanda": (join(0.6, *[(i * 0.13, cry(0.15, 760 + 60 * i, 1180 + 90 * i, 880), 0.7 + 0.1 * i) for i in range(4)]), 0.4)})
     for n, (s, g) in out.items(): save(f"{sys.argv[2]}/{n}.wav", s / np.abs(s).max() * g)
     sys.exit()
 

@@ -22,12 +22,14 @@ sealed class Follower
     public readonly Animator anim = new Animator();
     public P2 pos = new P2(400, 400);
     public double size = 1;             // points per rig unit
+    public double distance;             // points to keep between the paws and the pointer
     public bool allowSleep = true;
     public Plaything toy = Plaything.none;      // what it plays with when nothing happens
     public double calm; double playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
     public double shrink = 1, idle, gap;
     public Act? cue;                    // set for the one frame where a move with a sound begins
     P2? last, trail, downAt;            // trail: dragged behind the pointer like a leash, so the cat faces where it is going
+    P2? post;                           // where the paws are when the cat keeps its distance: a second leash, as long as that distance
     double velocity, scrollIdle = 9, dirX, runX, runStart, clock, cooldown, nextStretch = 14;
     float wanted = -2.3f; bool dragging;
     readonly List<(double at, double speed)> reversals = new List<(double, double)>();
@@ -62,13 +64,22 @@ sealed class Follower
         P2 to = new P2(m.p.x - pos.x, m.p.y - pos.y); double dist = hypot(to.x, to.y);
         var tail = trail ?? m.p; double px = m.p.x - tail.x, py = m.p.y - tail.y, leash = hypot(px, py), reachLeash = 12 * k;
         trail = tail;
+        // Within its distance the pointer can move freely and the cat stays put. Only a tight leash pulls it along.
+        var stand = post ?? m.p; double ax = m.p.x - stand.x, ay = m.p.y - stand.y, apart = hypot(ax, ay);
+        if (apart > distance) { ax *= distance / apart; ay *= distance / apart; apart = distance; }
         if (leash > reachLeash)
         {
             trail = new P2(m.p.x - px / leash * reachLeash, m.p.y - py / leash * reachLeash);
-            wanted = (float)Math.Atan2(py / 0.62, px);
+            wanted = apart > reachLeash ? (float)Math.Atan2(ay / 0.62, ax) : (float)Math.Atan2(py / 0.62, px);      // from afar it looks at the pointer
         }
         // Settle facing the viewer, so the body never hides what the pointer is on for long.
-        else if (idle > 0.35 && !m.left && act != Act.fall && act != Act.purr) wanted = cos(wanted) <= 0 ? -2.35f : -0.8f;
+        else if (idle > 0.35 && !m.left && act != Act.fall && act != Act.purr)
+        {
+            wanted = cos(wanted) <= 0 ? -2.35f : -0.8f;
+            // Back to its full distance, and beside the pointer: above it, the cat would leave the screen when the pointer is near the top.
+            double ease = 1 - Math.Exp(-10 * dt); ax += ((cos(wanted) <= 0 ? -distance : distance) - ax) * ease; ay -= ay * ease;
+        }
+        post = new P2(m.p.x - ax, m.p.y - ay);
         bool locked = (act == Act.fall || act == Act.purr) && !anim.finished;
         if (!locked)
         {
@@ -81,7 +92,7 @@ sealed class Follower
         }
         else anim.turnRate = 0;
         var g = Rig.ProjectGround(cos(anim.heading) * 33, sin(anim.heading) * 33);
-        double ex = m.p.x - g.x * k - pos.x, ey = m.p.y - (g.y * k - 1) - pos.y, err = hypot(ex, ey), speed = 0;
+        double ex = m.p.x - ax - g.x * k - pos.x, ey = m.p.y - ay - (g.y * k - 1) - pos.y, err = hypot(ex, ey), speed = 0;
         gap = dist;
         // Busy spinning or purring: stay put, but glide along if the pointer leaves.
         double pullIn = locked ? Math.Max(0, 1 - 90 / Math.Max(err, 1)) : 1;
@@ -115,11 +126,11 @@ sealed class Follower
             anim.loudness = v; bool again = act == Act.meow; Hit(Act.meow);
             if (again) anim.step(0.13f);        // already talking: skip the pop-in
         }
-        else if (act.Duration() != null && !anim.finished && !(moving && (act == Act.stretch || act == Act.wake) && dist > 70 * k)) { }
+        else if (act.Duration() != null && !anim.finished && !(moving && (act == Act.stretch || act == Act.wake) && dist > 70 * k + distance)) { }
         else if (scrollIdle < 0.32 && (Math.Abs(m.scroll) > 0 || act == Act.roll)) { if (act != Act.roll) cue = Act.roll; anim.play(Act.roll); }
         else if (moving)
         {
-            if (act == Act.sleep && anim.t > 3 && dist < 90 * k) anim.play(Act.wake);
+            if (act == Act.sleep && anim.t > 3 && dist < 90 * k + distance) anim.play(Act.wake);
             else anim.play(unit > (act == Act.run ? 190 : 260) ? Act.run : Act.walk);
         }
         else if (m.busy) anim.play(Act.loading);
@@ -137,5 +148,5 @@ sealed class Follower
         if (m.scroll != 0) anim.rollSpeed = clamp((float)Math.Abs(m.scroll) * 1.1f + 4, 4, 16) * (m.scroll > 0 ? -1 : 1);
         anim.step((float)dt);
     }
-    public void jump(P2 p) { pos = p; last = p; trail = null; }
+    public void jump(P2 p) { pos = p; last = p; trail = post = null; }
 }

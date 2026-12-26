@@ -55,7 +55,7 @@ sealed partial class Rig
         {
             Add(H(14, 0, -3), 5.4f * hs, H(23, 0, -5 + m), 3.4f * hs, Part.horn, 1); Add(H(23, 0, -5 + m), 3.4f * hs, H(25.5f, 0, -10 + m), 1.3f * hs, Part.horn, 1);
             Add(H(13, 0, -8 - 2 * m), 3.6f * hs, H(20, 0, -9.5f - 7 * m), 1.7f * hs, Part.horn, 1, side: 1);
-            if (s.accessory == Accessory.santa) return;
+            if (Style.Covers(s.hat)) return;
             for (int j = -1; j <= 1; j++)
             {
                 float tall = (j == 0 ? 25 : 18) * e * (1 - pose.tuck * 0.5f) * (1 - 0.4f * OnBack), away = j * (3 + 5 * e), b = (6 + 9 * back + 8 * go) * (j == 0 ? 1 : 1.2f);
@@ -164,7 +164,7 @@ sealed partial class Rig
 
     void DragonHead(Style s)
     {
-        float e = s.ears * (1 - 0.35f * OnBack), back = pose.earBack, m = pose.mouth; bool east = s.animal == Animal.loong, hat = s.accessory == Accessory.santa;
+        float e = s.ears * (1 - 0.35f * OnBack), back = pose.earBack, m = pose.mouth; bool east = s.animal == Animal.loong, hat = Style.Covers(s.hat);
         Add(H(7, 0, -6), 11 * hs, H(19, 0, -6), 8.2f * hs, Part.muzzle, 5, U);
         foreach (float y in Sides)
         {

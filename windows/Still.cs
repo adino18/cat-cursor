@@ -42,10 +42,13 @@ static class Still
         }
     }
 
-    /// A crest or horns need more room above the head.
-    static bool Crowned(Style s) => s.animal == Animal.phoenix || Style.Drake(s.animal);
+    /// A crest, horns, a mane or a tall hat need more room around the head.
+    static bool Crowned(Style s) => s.animal == Animal.phoenix || Style.Drake(s.animal) || s.hat == Hat.leaf || s.hat == Hat.wizard || s.hat == Hat.crown;
     /// The part of the canvas that a small picture shows. Always square.
     public static RectangleF ThumbArea(Style s) => s.animal == Animal.picture ? new RectangleF(52, 40, 136, 136) : s.animal == Animal.loong ? new RectangleF(42, 36, 164, 164) : Crowned(s) ? new RectangleF(48, 36, 152, 152) : new RectangleF(52, 38, 142, 142);
+
+    /// The head and body of somebody who sits, about 104 units wide.
+    public static RectangleF CloseArea(Style s) => new RectangleF(68, 48, 104, s.animal == Animal.bunny || Crowned(s) ? 130 : 112);
 
     /// Just the head, for the taskbar corner icon.
     public static Bitmap Head(Style s, int px)

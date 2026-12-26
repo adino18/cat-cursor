@@ -54,7 +54,7 @@ sealed unsafe class Renderer
         int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out dev, out _, out ctx);
         Software = hr < 0;
         if (hr < 0) Ok(D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out dev, out _, out ctx), "Starting Direct3D 11");
-        cbU = Buffer(sizeof(Uniforms)); cbP = Buffer(sizeof(Prim) * 100); cbView = Buffer(sizeof(V4)); cbSparks = Buffer(sizeof(Spark) * Batch);
+        cbU = Buffer(sizeof(Uniforms)); cbP = Buffer(sizeof(Prim) * Rig.Most); cbView = Buffer(sizeof(V4)); cbSparks = Buffer(sizeof(Spark) * Batch);
         Shaders("cat", out vs, out ps); Shaders("sparks", out sparkVs, out sparkPs);
         // Colours are premultiplied: new + old * (1 - new alpha)
         int* d = stackalloc int[2 + 8 * 8]; for (int i = 0; i < 8; i++) { int* t = d + 2 + i * 8; t[0] = i == 0 ? 1 : 0; t[1] = t[4] = 2; t[2] = t[5] = 6; t[3] = t[6] = 1; t[7] = 15; }
@@ -116,9 +116,9 @@ sealed unsafe class Renderer
     }
     bool Try(RigFrame f, Surface to, float scale, float ox, float oy)
     {
-        var u = f.u; int n = Math.Min(100, f.prims.Count);
+        var u = f.u; int n = Math.Min(Rig.Most, f.prims.Count);
         u.view.x = scale; u.view.y = to.h; u.view.z = n; u.headC.x -= ox; u.headC.y -= oy;
-        Prim* pr = stackalloc Prim[100];
+        Prim* pr = stackalloc Prim[Rig.Most];
         for (int i = 0; i < n; i++)
         {
             var q = f.prims[i];

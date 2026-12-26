@@ -32,6 +32,17 @@ static class SelfTest
             var p = f.anim.pose; worst = new[] { worst, p.head.Length, p.hip.Length, p.chest.Length, p.fl.Length }.Max(); if (float.IsNaN(worst)) worst = 999; return m;
         }); Check("body holds together", worst < 95, worst);
         f = Fresh(); for (int i = 0; i < 40; i++) { var m = At(900, 500); m.leftClicks = 1; f.step(0.5, m); } Check("survives a slow computer", f.anim.pose.head.Length < 95);
+        foreach (var away in new[] { 40.0, 200 })
+        {
+            var spot = new P2(); double Apart() { var g = Rig.ProjectGround(M.cos(f.anim.heading) * 33, M.sin(f.anim.heading) * 33); return M.hypot(f.pos.x + g.x * 0.72 - spot.x, f.pos.y + g.y * 0.72 - 1 - spot.y); }
+            foreach (var (n, dx, dy) in new[] { ("right", 1, 0), ("left", -1, 0), ("up", 0, 1), ("down", 0, -1) })
+            {
+                f = Fresh(); f.distance = away; spot = new P2(500 + 400 * dx, 500 + 400 * dy); Go(1, f, (t, i) => At(500 + 400 * dx * t, 500 + 400 * dy * t)); Check($"looks at the pointer going {n}, {away} away", M.abs(M.wrapAngle(f.anim.heading - (float)Math.Atan2(dy, dx))) < 0.3f, f.anim.heading);
+                Go(2, f, (t, i) => At(spot.x, spot.y)); Check($"rests {away} away after going {n}", Math.Abs(Apart() - away) < 2 && f.anim.act == Act.idle && f.pos.y - spot.y < 20, $"{Apart():0.0} {f.anim.act}");
+            }
+            var from = f.pos; double most = 0; Go(0.3, f, (t, i) => { most = Math.Max(most, M.hypot(f.pos.x - from.x, f.pos.y - from.y)); return At(spot.x + 8 * Math.Sin(t * 20), spot.y); }); Check($"small moves don't swing it around, {away} away", most < 20, most);
+            Go(60, f, (t, i) => At(spot.x, spot.y)); Check($"sleeps {away} away", f.anim.act == Act.sleep, f.anim.act); Check($"wakes {away} away", Go(0.3, f, (t, i) => At(spot.x + 30, spot.y)).Contains(Act.wake));
+        }
         f = Fresh(); Check("slow move walks", Go(1, f, (t, i) => At(500 + 90 * t, 500)).Contains(Act.walk));
         bool Does(double secs, Act a, Action<int, Box> c) { f = Fresh(); return Go(secs, f, (t, i) => Still500(c, i)).Contains(a); }
         Check("left click", Does(0.1, Act.leftPaw, (i, b) => b.m.leftClicks = i == 2 ? 1 : 0)); Check("right click", Does(0.1, Act.rightPaw, (i, b) => b.m.rightClicks = i == 2 ? 1 : 0)); Check("middle click", Does(0.1, Act.bothPaws, (i, b) => b.m.otherClicks = i == 2 ? 1 : 0));
@@ -70,11 +81,11 @@ static class SelfTest
         var js = new System.Web.Script.Serialization.JavaScriptSerializer(); int lost = 0;
         for (int i = 0; i < 200; i++) { var r = Style.Surprise(); if (Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(r.ToJson()))).Key != r.Key) lost++; } Check("styles survive saving", lost == 0, lost);
         var mac = Style.FromJson(js.Deserialize<Dictionary<string, object>>("{\"id\":\"X\",\"name\":\"From a Mac\",\"animal\":\"fox\",\"pattern\":2,\"accessory\":\"bow\",\"fluff\":2.4000000953674316,\"nose\":true,\"emoji\":\"\U0001F438\"}")); Check("opens a style made on a Mac", mac.animal == Animal.fox && mac.pattern == Pattern.tuxedo && mac.accessory == Accessory.bow && mac.nose);
-        var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.set.powers = PowerLevel.light; a1.set.hideFull = false; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
-        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3 && b1.set.powers == PowerLevel.light && !b1.set.hideFull); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
+        var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.set.distance = 80; a1.set.powers = PowerLevel.light; a1.set.hideFull = false; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
+        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3 && b1.set.distance == 80 && b1.set.powers == PowerLevel.light && !b1.set.hideFull); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
         var en = Lang.English.texts; var ids = Lang.All.Where(l => l.file == null).Select(l => l.id).ToArray(); Check("ships six languages", new[] { "en", "zh-Hans", "fr", "ja", "es", "vi" }.All(ids.Contains), string.Join(" ", ids));
         foreach (var l in Lang.All.Where(l => l.file == null && l.id != "en")) { var gone = en.Keys.Where(k => Language.Base(k) == k && !l.texts.ContainsKey(k)).ToArray(); Check(l.code + " is complete", gone.Length == 0, string.Join(" ", gone)); }
-        var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(Enum.GetNames(typeof(Plaything)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Enum.GetNames(typeof(Power)).Select(x => "power." + x)).Concat(Enum.GetNames(typeof(PowerLevel)).Select(x => "level." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
+        var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(Enum.GetNames(typeof(Plaything)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Enum.GetNames(typeof(Hat)).Select(x => "hat." + x)).Concat(Enum.GetNames(typeof(Power)).Select(x => "power." + x)).Concat(Enum.GetNames(typeof(PowerLevel)).Select(x => "level." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
         Lang.Use("en"); Check("English stays as it was", Style.Builtins.All(x => x.Title == x.name && x.Says == x.word) && Lang.L("menu.off") == "Turn off" && Lang.L("cursor.login") == "Open when I sign in");
         string Finds(params string[] w) => Lang.Match(w)?.id;
         Check("follows the computer", Finds("fr-CA") == "fr" && Finds("zh-CN") == "zh-Hans" && Finds("es-MX") == "es" && Finds("ja") == "ja" && Finds("vi-VN") == "vi" && Finds("xx", "ja-JP") == "ja" && Finds("en-GB", "fr") == "en" && Finds("") == null); Check("Traditional Chinese readers don't get Simplified", Finds("zh-Hant-TW") == null && Finds("zh-HK") == null);
@@ -88,7 +99,7 @@ static class SelfTest
         b1.Save(); Lang.Use("en"); var again = new Model(); Check("the language is remembered", again.set.language == nl.id && Lang.Now.id == nl.id); Lang.Remove(nl); again.Speak(""); Check("a language can be removed", Lang.All.Count == had - 1 && Lang.Now.file == null); again.Speak("en"); again.Save();
         const string run = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run"; var mine = Microsoft.Win32.Registry.GetValue(run, "Cat Cursor", null);       // the user's own choice is put back
         b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin); if (mine != null) Microsoft.Win32.Registry.SetValue(run, "Cat Cursor", mine);
-        var aged = js.Deserialize<Settings>("{\"selected\":\"fox\",\"size\":90}"); Check("settings from an older version still open", aged.selected == "fox" && aged.powers == PowerLevel.auto && aged.hideFull && aged.language == "" && Toys.Read(aged.toy) == Plaything.yarn);
+        var aged = js.Deserialize<Settings>("{\"selected\":\"fox\",\"size\":90}"); Check("settings from an older version still open", aged.selected == "fox" && aged.powers == PowerLevel.auto && aged.distance == 0 && aged.hideFull && aged.language == "" && Toys.Read(aged.toy) == Plaything.yarn);
         Check("automatic powers", Model.LevelFor(PowerLevel.auto, true) == PowerLevel.light && Model.LevelFor(PowerLevel.auto, false) == PowerLevel.full && Model.LevelFor(PowerLevel.full, true) == PowerLevel.full && Model.LevelFor(PowerLevel.off, false) == PowerLevel.off);
         Colours(); Heroes(js); Creatures(); Levels(); FullScreen();
         File.WriteAllText(path, log.ToString()); return ok;
@@ -100,6 +111,8 @@ static class SelfTest
         Style Open(string json) => Style.FromJson(js.Deserialize<Dictionary<string, object>>(json));
         Check("styles saved before heroes still open", Open("{\"id\":\"OLD\",\"name\":\"Old\",\"animal\":\"cat\",\"pattern\":1,\"accessory\":\"collar\"}").hero == Power.none);
         var mac = Open("{\"id\":\"H\",\"name\":\"Mac hero\",\"animal\":\"cat\",\"pattern\":7,\"accessory\":\"cape\",\"hero\":\"lightning\"}"); Check("opens a hero made on a Mac", mac.pattern == Pattern.hood && mac.accessory == Accessory.cape && mac.hero == Power.lightning);
+        var noel = Open("{\"id\":\"N\",\"name\":\"Mac Santa\",\"animal\":\"bunny\",\"accessory\":\"santa\",\"accessoryColor\":\"118844\"}"); Check("a Santa hat from the Mac is a hat here", noel.hat == Hat.santa && noel.hatColor == "118844" && noel.accessory == Accessory.none);
+        Check("and goes back as one", (string)noel.ToJson()["accessory"] == "santa" && Open(js.Serialize(noel.ToJson())).Key == noel.Key); noel.accessory = Accessory.sweater; Check("a hat and a sweater together survive saving", Open(js.Serialize(noel.ToJson())).Key == noel.Key);
         Check("heroes survive saving", Style.Builtins.All(x => Open(js.Serialize(x.ToJson())).Key == x.Key)); Check("no power is left out of the file", !Style.Builtins[0].ToJson().ContainsKey("hero"));
         foreach (var s in Style.Builtins)
         {
@@ -126,21 +139,25 @@ static class SelfTest
             Check("sparks are never cut off", inside);
         }
     }
-    /// The panda, birds and dragons are built from more bones than the cat, and some of them fly.
+    /// The panda, birds, dragons and wild ones are built differently from the cat, and some of them fly. Hats and clothes have to fit all of them.
     static void Creatures()
     {
         int animals = Enum.GetNames(typeof(Animal)).Length; bool words = true; foreach (Animal a in Enum.GetValues(typeof(Animal))) words &= !string.IsNullOrEmpty(Style.Word(a));
-        Check("every animal has a name and a word", Style.AnimalLabels.Length == animals && words); Check("five creatures", Style.Builtins.Count(x => Style.Marked(x.animal)) == 5);
+        Check("every animal has a name and a word", Style.AnimalLabels.Length == animals && words); Check("five creatures and six wild ones", Style.Builtins.Count(x => Style.Marked(x.animal) && !Style.Wild(x.animal)) == 5 && Style.Builtins.Count(x => Style.Wild(x.animal)) == 6);
+        Check("every hat has a colour", ((Hat[])Enum.GetValues(typeof(Hat))).All(x => Style.HatTint(x).Length == 6)); Check("only real clothes can be picked", !Style.Clothes.Contains(Accessory.santa) && Style.Clothes.Length == Style.AccessoryLabels.Length && Style.HatLabels.Length == Enum.GetNames(typeof(Hat)).Length);
         int most = 0; string which = ""; var acts = (Act[])Enum.GetValues(typeof(Act));
         foreach (Animal a in Enum.GetValues(typeof(Animal))) foreach (Accessory x in Enum.GetValues(typeof(Accessory))) foreach (var act in acts)
         {
             if (a == Animal.picture) continue;
-            var n = new Animator(); n.play(act); n.seek(0.2f); int c = Rig.Build(n.pose, new Style { animal = a, accessory = x }, n.heading, n.eyes, -1, 0.2f, 1, n.wind).prims.Count; if (c > most) { most = c; which = a + " with " + x; }
+            var n = new Animator(); n.play(act); n.seek(0.2f);
+            foreach (Hat y in act == Act.idle || act == Act.run ? Enum.GetValues(typeof(Hat)) : new[] { Hat.none }) { int c = Rig.Build(n.pose, new Style { animal = a, accessory = x, hat = y }, n.heading, n.eyes, -1, 0.2f, 1, n.wind).prims.Count; if (c > most) { most = c; which = $"{a} with {x} and {y}"; } }
         }
-        Check("everything fits in one drawing", most <= 100, $"{most} bones: {which}");
+        Check("everything fits in one drawing", most <= Rig.Most, $"{most} bones: {which}");
         // The same busy mouse for all of them: nothing may stick out of the picture, or jump from one frame to the next.
         double cat = 0; float least = 0;
-        foreach (var s in Style.Builtins.Where(x => x.id == "midnight" || Style.Marked(x.animal)))
+        Style In(string id, Hat hat, Accessory wear) { var s = Style.Builtins.First(x => x.id == id).Copy(); s.name += $" in {hat} and {wear}"; s.id += "+"; s.hat = hat; s.accessory = wear; return s; }
+        var dressed = new[] { In("midnight", Hat.leaf, Accessory.scarf), In("bear", Hat.wizard, Accessory.skirt), In("penguin", Hat.crown, Accessory.skirt), In("husky", Hat.beanie, Accessory.hoodie), In("tiger", Hat.cap, Accessory.star), In("dragon", Hat.leaf, Accessory.sweater), In("loong", Hat.headphones, Accessory.scarf), In("phoenix", Hat.flowers, Accessory.overalls) };
+        foreach (var s in Style.Builtins.Where(x => x.id == "midnight" || Style.Marked(x.animal)).Concat(dressed))
         {
             float room = 999, jump = 0; string where = "", when = ""; V4[] last = null;
             void See(RigFrame f, string what) { foreach (var p in f.prims) foreach (var e in new[] { p.a, p.b }) { float m = new[] { e.x - e.w, Rig.CanvasW - e.x - e.w, e.y - e.w, Rig.CanvasH - e.y - e.w }.Min() - 3.4f * s.outlineWidth; if (!(m >= room)) { room = m; where = what; } } }

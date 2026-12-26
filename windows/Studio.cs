@@ -165,7 +165,12 @@ sealed class Studio : Window
         return thumbs[s.Key] = Source(ThumbPicture(s, 168));
     }
     static readonly Dictionary<string, BitmapSource> minis = new Dictionary<string, BitmapSource>();
-    static BitmapSource Mini(Style s) { if (minis.TryGetValue(s.Key, out var hit)) return hit; if (minis.Count > 200) minis.Clear(); return minis[s.Key] = Source(ThumbPicture(s, 104)); }
+    /// `close` is for hats and clothes: it sits and faces you, without its tail, so they can be told apart.
+    static BitmapSource Mini(Style s, bool close = false)
+    {
+        string key = (close ? "close " : "") + s.Key; if (minis.TryGetValue(key, out var hit)) return hit; if (minis.Count > 200) minis.Clear();
+        return minis[key] = Source(close && s.animal != Animal.picture ? Still.Image(s, Act.sit, 0.8f, -1.95f, 1, Still.CloseArea(s), 0, tweak: p => { p.eyeOpen = 1; p.earBack = 0; return p; }) : ThumbPicture(s, 104));
+    }
 
     static string Kind(Skin s)
     {
@@ -182,7 +187,7 @@ sealed class Studio : Window
         if (rebuilt)
         {
             listed = keys; gallery.Children.Clear(); tiles.Clear(); dressed.Clear();
-            Group(L("gallery.yours"), own); Group(L("gallery.classics"), Skin.Builtins.Where(x => !Skin.Marked(x.animal) && x.hero == Power.none).ToList()); Group(L("gallery.creatures"), Skin.Builtins.Where(x => Skin.Marked(x.animal)).ToList()); Group(L("gallery.heroes"), Skin.Builtins.Where(x => !Skin.Marked(x.animal) && x.hero != Power.none).ToList());
+            Group(L("gallery.yours"), own); Group(L("gallery.classics"), Skin.Builtins.Where(x => !Skin.Marked(x.animal) && x.hero == Power.none).ToList()); Group(L("gallery.wild"), Skin.Builtins.Where(x => Skin.Wild(x.animal)).ToList()); Group(L("gallery.creatures"), Skin.Builtins.Where(x => Skin.Marked(x.animal) && !Skin.Wild(x.animal)).ToList()); Group(L("gallery.heroes"), Skin.Builtins.Where(x => !Skin.Marked(x.animal) && x.hero != Power.none).ToList());
         }
         else foreach (var x in own) if (dressed[x.id] != x.Key) Dress(tiles.First(t => t.id == x.id).button, x);       // only the one that changed
         Button on = null; foreach (var (id, b) in tiles) { b.Tag = id == s.id ? "on" : null; if (id == s.id) on = b; }
@@ -227,7 +232,7 @@ sealed class Studio : Window
     {
         var s = model.Current; for (int i = 1; i < Cursor; i++) { sections[i].IsEnabled = s.animal != Animal.picture || i == 5; } if (!sections[tab].IsEnabled) { Tab(0); return; }
         foreach (var p in sections) ((FrameworkElement)p.Content).InvalidateVisual();
-        string need = tab == Cursor ? "cursor" : $"{tab} {s.animal} {s.pattern == Pattern.solid} {s.pattern >= Pattern.suit} {s.accessory == Accessory.none} {s.hero == Power.none}"; bool built = need != form;
+        string need = tab == Cursor ? "cursor" : $"{tab} {s.animal} {s.pattern == Pattern.solid} {s.pattern >= Pattern.suit} {s.accessory == Accessory.none} {s.hat == Hat.none} {s.hero == Power.none}"; bool built = need != form;
         if (built) { form = need; side.Children.Clear(); updates.Clear(); pictures.Clear(); if (tab == Cursor) CursorForm(); else StyleForm(s, tab); }
         filling = true; foreach (var u in updates) u(s); filling = false;
         // The pictures of the choices show the character itself. While something is being dragged they wait a moment.
@@ -248,7 +253,7 @@ sealed class Studio : Window
         updates.Add(s => { if (b.Text != get(s)) b.Text = get(s); }); Row(t, b);
     }
     /// Choices as small pictures. `look` shows the character with that choice; `art` makes any other picture.
-    void Choose(string t, string[] names, Func<Style, int> get, Action<int> put, Action<Style, int> look, Func<int, FrameworkElement> art = null, int columns = 4)
+    void Choose(string t, string[] names, Func<Style, int> get, Action<int> put, Action<Style, int> look, Func<int, FrameworkElement> art = null, int columns = 4, bool close = false)
     {
         var grid = new UniformGrid { Columns = columns, Margin = new Thickness(0, 0, -6, 6) }; var all = new List<(Button b, Image i)>();
         for (int i = 0; i < names.Length; i++)
@@ -258,7 +263,7 @@ sealed class Studio : Window
             var b = new Button { Content = c, Style = (System.Windows.Style)Theme.Styles["choice"], Margin = new Thickness(0, 0, 6, 6) }; AutomationProperties.SetName(b, t + ": " + names[n]); b.Click += (o, e) => put(n); grid.Children.Add(b); all.Add((b, im));
         }
         updates.Add(s => { int on = get(s); for (int i = 0; i < all.Count; i++) { all[i].b.Tag = i == on ? "on" : null; AutomationProperties.SetItemStatus(all[i].b, i == on ? L("state.on") : ""); } });
-        if (look != null) pictures.Add(s => { for (int i = 0; i < all.Count; i++) { var c = s.Copy(); look(c, i); c.id = c.name = ""; all[i].i.Source = Mini(c); } });
+        if (look != null) pictures.Add(s => { for (int i = 0; i < all.Count; i++) { var c = s.Copy(); look(c, i); c.id = c.name = ""; all[i].i.Source = Mini(c, close); } });
         side.Children.Add(grid);
     }
     void Slide(string t, double lo, double hi, Func<Style, double> get, Action<Style, double> put)
@@ -283,8 +288,10 @@ sealed class Studio : Window
     /// Another animal, with its own word, tail and markings.
     static void Become(Style x, Animal a)
     {
-        if (x.word == Skin.Word(x.animal)) x.word = Skin.Word(a); if (a == Animal.fox) x.fluff = 2.4f; else if (x.animal == Animal.fox) x.fluff = 1; if (Skin.Marked(a)) x.pattern = Pattern.solid; x.animal = a;
+        if (x.word == Skin.Word(x.animal)) x.word = Skin.Word(a); if (Skin.Fluff(a) != Skin.Fluff(x.animal)) x.fluff = Skin.Fluff(a); if (Skin.Marked(a)) x.pattern = Pattern.solid; x.animal = a;
     }
+    /// Another hat comes in its own colour, unless the colour was changed.
+    static void PutOn(Style x, Hat h) { if (x.hat == Hat.none || x.hatColor == Skin.HatTint(x.hat)) x.hatColor = Skin.HatTint(h); x.hat = h; }
     static FrameworkElement Middle(BitmapSource i) { var p = new Image { Source = i, Width = 46, Height = 46, Margin = new Thickness(0, 3, 0, 3) }; RenderOptions.SetBitmapScalingMode(p, BitmapScalingMode.HighQuality); return p; }
     FrameworkElement None() => new Pic(46, 46, (g, z) => Bits.Nothing(g, z, paint[(int)Mood.Part.soft].Brush)) { Margin = new Thickness(0, 3, 0, 3) };
 
@@ -304,19 +311,20 @@ sealed class Studio : Window
                 Choose(L("edit.pattern"), Skin.PatternLabels.Select((x, i) => i == 0 && own ? L("pattern.natural") : x).ToArray(), x => (int)x.pattern, i => model.Edit(x => x.pattern = (Pattern)i), (x, i) => x.pattern = (Pattern)i);
                 Tint(L("edit.mainColour"), x => x.fur, (x, v) => x.fur = v);
                 if (s.pattern != Pattern.solid || s.animal == Animal.bear || own) Tint(L("edit.secondColour"), x => x.fur2, (x, v) => x.fur2 = v);
-                Tint(L(bird ? "edit.beakFeet" : drake ? "edit.horns" : "edit.insideEars"), x => x.inner, (x, v) => x.inner = v); break;
+                Tint(L(bird ? "edit.beakFeet" : drake ? "edit.horns" : Skin.Wild(s.animal) && s.animal != Animal.husky && s.pattern == Pattern.solid ? "edit.bellyEars" : "edit.insideEars"), x => x.inner, (x, v) => x.inner = v); break;
             case 2:
                 Tint(L("edit.eyes"), x => x.eye, (x, v) => x.eye = v); Tint(L("edit.pupils"), x => x.pupil, (x, v) => x.pupil = v);
                 Slide(L("edit.eyeSize"), 0.6, 1.4, x => x.eyeSize, (x, v) => x.eyeSize = (float)v); Slide(L("edit.pupilSize"), 0.3, 0.95, x => x.pupilSize, (x, v) => x.pupilSize = (float)v);
-                if (s.animal == Animal.cat || s.animal == Animal.bunny || Skin.Bear(s.animal)) Check(L("edit.nose"), () => model.Current.nose, v => model.Edit(x => x.nose = v)); break;
+                if (!bird && !drake && !Skin.Snout(s.animal)) Check(L("edit.nose"), () => model.Current.nose, v => model.Edit(x => x.nose = v)); break;
             case 3:
                 Slide(L("edit.body"), 0.8, 1.35, x => x.chub, (x, v) => x.chub = (float)v); Slide(L("edit.head"), 0.8, 1.25, x => x.head, (x, v) => x.head = (float)v);
                 if (s.animal != Animal.penguin) Slide(L(s.animal == Animal.phoenix ? "edit.crest" : drake ? "edit.horns" : "edit.ears"), 0.5, 1.5, x => x.ears, (x, v) => x.ears = (float)v);
                 Slide(L("edit.tail"), 0.4, 1.3, x => x.tail, (x, v) => x.tail = (float)v);
                 if (s.animal != Animal.bunny && s.animal != Animal.penguin && !Skin.Bear(s.animal)) Slide(L(drake ? "edit.tailWidth" : "edit.fluff"), 0.8, 3, x => x.fluff, (x, v) => x.fluff = (float)v); break;
             case 4:
-                Choose(L("edit.wearing"), Skin.AccessoryLabels, x => (int)x.accessory, i => model.Edit(x => x.accessory = (Accessory)i), (x, i) => x.accessory = (Accessory)i);
+                Choose(L("edit.wearing"), Skin.AccessoryLabels, x => Array.IndexOf(Skin.Clothes, x.accessory), i => model.Edit(x => x.accessory = Skin.Clothes[i]), (x, i) => x.accessory = Skin.Clothes[i], close: true);
                 bool worn = s.accessory != Accessory.none || s.pattern >= Pattern.suit; if (worn || drake || s.animal == Animal.phoenix) Tint(L(s.animal == Animal.dragon ? "edit.wingsSpines" : s.animal == Animal.loong ? "edit.maneSpines" : worn ? "edit.itsColour" : "edit.featherTips"), x => x.accessoryColor, (x, v) => x.accessoryColor = v);
+                Head(L("edit.hat")); Choose(L("edit.hat"), Skin.HatLabels, x => (int)x.hat, i => model.Edit(x => PutOn(x, (Hat)i)), (x, i) => PutOn(x, (Hat)i), close: true); if (s.hat != Hat.none) Tint(L("edit.hatColour"), x => x.hatColor, (x, v) => x.hatColor = v);
                 Head(L("edit.power")); Choose(L("edit.power"), Skin.PowerLabels, x => (int)x.hero, i => { model.Edit(x => x.hero = (Power)i); if (i > 0) Play(Act.run); }, null, i => i == 0 ? None() : Middle(Bits.Icon((Power)i)));
                 if (s.hero != Power.none) Tint(L("edit.powerColour"), x => x.accent, (x, v) => x.accent = v); break;
             default:
@@ -344,6 +352,7 @@ sealed class Studio : Window
         }
         string Percent(double v) => Math.Round(v * 100) + "%";
         Head(L("cursor.onScreen")); Level(L("cursor.size"), 36, 150, () => c.size, v => c.size = v, v => Math.Round(v).ToString()); Level(L("cursor.opacity"), 0.3, 1, () => c.opacity, v => c.opacity = v, Percent);
+        Level(L("cursor.distance"), 0, 200, () => c.distance, v => c.distance = v, v => Math.Round(v).ToString()); Note(L("cursor.distanceNote"));
         Head(L("toy.title")); var toys = (Plaything[])Enum.GetValues(typeof(Plaything)); var balls = new List<(Image, Plaything)>(); string wool = "";
         Choose(L("toy.title"), toys.Select(k => L("toy." + k)).ToArray(), s => Array.IndexOf(toys, Toys.Read(c.toy)), i => { c.toy = toys[i].ToString(); model.SaveSoon(); if (toys[i] != Plaything.none) Play(Act.play); Fill(); }, null, i => { if (toys[i] == Plaything.none) return None(); var p = (Image)Middle(null); balls.Add((p, toys[i])); return p; }, 3);     // it shows at once how that looks
         updates.Add(s => { if (wool == Model.Accent) return; wool = Model.Accent; foreach (var (p, k) in balls) p.Source = Source(Toys.Picture(k, 100)); }); Note(L("toy.note"));       // the yarn has the character's colour
