@@ -33,6 +33,8 @@ static class Program
             if (After("--heroes") is string heroes) { Still.Heroes(heroes); return 0; }
             if (After("--creatures") is string creatures) { Still.Creatures(creatures); return 0; }
             if (After("--wardrobetest") is string look) return Lookbook.Write(look, args.Skip(Array.IndexOf(args, "--wardrobetest") + 2).ToArray()) ? 0 : 1;
+            if (After("--pointers") is string arrows) { PointerFilm.Sheet(arrows); return 0; }
+            if (After("--pointermoves") is string moves) { PointerFilm.Moves(moves); return 0; }
             if (After("--icon") is string icon) { Still.Ico(Style.Builtins[0], icon); return 0; }
             if (After("--logictest") is string log) return SelfTest.Logic(log) ? 0 : 1;
             if (After("--screentest") is string shots) return SelfTest.Screen(shots) ? 0 : 1;

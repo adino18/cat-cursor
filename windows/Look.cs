@@ -211,7 +211,7 @@ static class Bits
     static Geometry Poly(params double[] p) => Shape(p[0], p[1], true, c => { for (int i = 2; i < p.Length; i += 2) c.LineTo(new Point(p[i], p[i + 1]), true, true); });
     static Geometry Bow(double ax, double ay, double bx, double by, double cx, double cy) => Shape(ax, ay, false, c => c.QuadraticBezierTo(new Point(bx, by), new Point(cx, cy), true, true));
 
-    /// `what`: sets, coat, face, shape, extras, sticker or cursor.
+    /// `what`: sets, coat, face, shape, extras, sticker, pointer or cursor.
     public static void Draw(DrawingContext g, Size z, string what, Skin s)
     {
         g.PushTransform(new ScaleTransform(z.Width / 52, z.Height / 52)); Brush fur = B(s.fur), two = B(s.fur2); var rim = Line(B("FFFFFF", 0.38), 1.6);       // black fur has to show on a dark window
@@ -223,11 +223,14 @@ static class Bits
             case "face": Oval(B(s.eye), rim, 26, 26, 19, 19); Oval(B(s.pupil), null, 26, 26, 8.5, 14); Oval(Brushes.White, null, 31, 19, 3.6, 3.6); break;
             case "shape": foreach (double x in new[] { 14.5, 37.5 }) { var e = Poly(x - 9, 42, x, 12, x + 9, 42); g.DrawGeometry(null, Line(B("FFFFFF", 0.38), 6.6), e); g.DrawGeometry(fur, Line(fur, 4), e); g.DrawGeometry(B(s.inner), null, Poly(x - 4, 39, x, 22, x + 4, 39)); } break;
             case "extras": { var k = B(s.accessoryColor); foreach (var p in new[] { Poly(26, 26, 8, 14, 8, 38), Poly(26, 26, 44, 14, 44, 38) }) g.DrawGeometry(k, Line(k, 4), p); Oval(k, Line(B("000000", 0.35), 2), 26, 26, 6.5, 6.5); break; }
+            case "pointer": { var a = Poly(13, 7, 13, 38, 20.6, 31.6, 26, 43.4, 32.4, 40.4, 27, 29, 37, 28.4); g.DrawGeometry(null, Line(B("FFFFFF", 0.38), 7), a); g.DrawGeometry(B(s.accent), Line(B(s.accent), 3.6), a); break; }
             case "sticker": Oval(null, Line(B(s.outline), 6), 26, 26, 17, 17); Oval(fur, null, 26, 26, 12.5, 12.5); break;
             default: foreach (var t in new[] { new[] { 26, 34, 13, 10.5 }, new[] { 11, 23, 4.8, 6.5 }, new[] { 20.5, 15, 4.8, 6.5 }, new[] { 31.5, 15, 4.8, 6.5 }, new[] { 41, 23, 4.8, 6.5 } }) Oval(B("FFFFFF", 0.82), null, t[0], t[1], t[2], t[3]); break;
         }
         g.Pop();
     }
+    /// The arrow everybody knows.
+    public static void Plain(DrawingContext g, Size z) { g.PushTransform(new ScaleTransform(z.Width / 46, z.Height / 46)); g.DrawGeometry(B("FFFFFF"), Line(B("16161C"), 1.8), Poly(15, 8, 15, 32, 20.6, 26.8, 24.6, 36, 28.6, 34.2, 24.8, 25.4, 32, 25)); g.Pop(); }
     /// A circle with a line through it.
     public static void Nothing(DrawingContext g, Size z, Brush b) { var c = new Point(z.Width / 2, z.Height / 2); double r = z.Height * 0.26, q = r * 0.7; g.DrawEllipse(null, Line(b, 2), c, r, r); g.DrawLine(Line(b, 2), new Point(c.X - q, c.Y - q), new Point(c.X + q, c.Y + q)); }
     /// A speech bubble with a tail.

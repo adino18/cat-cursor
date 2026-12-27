@@ -115,7 +115,7 @@ static class SelfTest
         b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin); if (mine != null) Microsoft.Win32.Registry.SetValue(run, "Cat Cursor", mine);
         var aged = js.Deserialize<Settings>("{\"selected\":\"fox\",\"size\":90}"); Check("settings from an older version still open", aged.selected == "fox" && aged.powers == PowerLevel.auto && aged.distance == 0 && aged.hideFull && aged.language == "" && Toys.Read(aged.toy) == Plaything.yarn && Rides.Read(aged.ride) == Ride.none); var dim = new Model(); dim.set.powers = PowerLevel.off; Check("a ride is seen with the powers off", dim.Level == PowerLevel.off && dim.RideLevel != PowerLevel.off); dim.set.powers = PowerLevel.light; Check("and lighter with light powers", dim.RideLevel == PowerLevel.light); Check("an unknown ride is none", Rides.Read("submarine") == Ride.none && Rides.Read(null) == Ride.none);
         Check("automatic powers", Model.LevelFor(PowerLevel.auto, true) == PowerLevel.light && Model.LevelFor(PowerLevel.auto, false) == PowerLevel.full && Model.LevelFor(PowerLevel.full, true) == PowerLevel.full && Model.LevelFor(PowerLevel.off, false) == PowerLevel.off);
-        Colours(); Heroes(js); Outfits(js); Creatures(); Levels(); FullScreen();
+        Colours(); Heroes(js); Outfits(js); Creatures(); Levels(); PointerTests(); FullScreen();
         File.WriteAllText(path, log.ToString()); return ok;
     }
 
@@ -313,7 +313,7 @@ static class SelfTest
         foreach (var a in new[] { Act.run, Act.leftPaw, Act.roll, Act.meow, Act.fall }) Check("shows " + a, seen.Contains(a));
 
         // Real input, sent through Windows itself
-        long arrow = SystemPointer.Fingerprint(); seen.Clear(); o = new Overlay(model); o.watch = (t, s, f) => { lock (seen) seen.Add(f.anim.act); };
+        long[] plain = Pointers.Groups.SelectMany(g => g.states).Where(x => x != PointerState.drag).Select(x => SystemPointer.Fingerprint((int)x)).ToArray(); long arrow = SystemPointer.Fingerprint(); seen.Clear(); o = new Overlay(model); o.watch = (t, s, f) => { lock (seen) seen.Add(f.anim.act); };
         o.Start(); Thread.Sleep(1500); long dot = SystemPointer.Fingerprint(); Check("the arrow turns into a dot", dot != arrow);
         void Send(int x, int y, int data, int flags) => Native.SendInput(1, new[] { new Native.MOUSEINPUT { dx = x, dy = y, data = data, flags = flags } }, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MOUSEINPUT)));
         void Move(double x, double y) => Send((int)(x * 65535), (int)(y * 65535), 0, 0x8001);
@@ -333,7 +333,15 @@ static class SelfTest
         Key(); Thread.Sleep(700); Check("and stays there", SystemPointer.Fingerprint() == dot);
         o.hearing = () => Hearing.elsewhere; Check("the permission screen gets the normal arrow", Soon(() => SystemPointer.Fingerprint() == arrow));
         o.hearing = () => Hearing.all; Check("and the dot returns after it", Soon(() => SystemPointer.Fingerprint() == dot));
-        o.Stop(); Check("gives the arrow back", SystemPointer.Fingerprint() == arrow); Check("no errors", o.failed == null, o.failed);
+        // Some pointers in every state, as Windows has them afterwards. Without a graphics card making one can take a few seconds.
+        PointerArt Meant() { var a = new PointerArt(new PointerSpec(model.set, model.Current) { scale = S, still = Native.Remote }); a.Finish(); return a; } double Off(PointerArt a, PointerState x, PointerState on) => a[x].Off(Native.LoadCursor(IntPtr.Zero, (IntPtr)(int)on));
+        string Wrong(PointerArt a) => string.Join(" ", new[] { PointerState.arrow }.Concat(a.spec.states).Where(x => x != PointerState.drag && Off(a, x, x) > 3)); bool Later(Func<bool> f) => SpinWait.SpinUntil(() => { Thread.Sleep(50); return f(); }, 15000);
+        long[] Others() => Pointers.Groups.SelectMany(g => g.states).Where(x => x != PointerState.drag).Select(x => SystemPointer.Fingerprint((int)x)).ToArray(); PointerArt art;
+        foreach (var d in Pointers.All.Where((x, i) => i % 3 == 2)) { model.set.pointer = d.id; art = Meant(); Check("Windows takes the pointer " + d.id, Later(() => Wrong(art) == ""), Wrong(art)); }
+        model.set.pointerSize = 2.5; art = Meant(); Check("also a big one", Later(() => Wrong(art) == ""), art[PointerState.arrow].n + " " + Wrong(art)); model.set.pointerSize = 1; art = Meant(); Later(() => Wrong(art) == "");
+        Send(0, 0, 0, 2); for (int i = 0; i < 12; i++) { Send(6, 3, 0, 1); Thread.Sleep(15); } Check("dragging looks different", Soon(() => Off(art, PointerState.drag, PointerState.arrow) < 3)); Send(0, 0, 0, 4); Check("and stops with it", Soon(() => Off(art, PointerState.arrow, PointerState.arrow) < 3));
+        model.set.pointerPlain = Pointers.Groups.Select(g => g.id).ToList(); Check("the other states go back to Windows", Later(() => Others().SequenceEqual(plain) && Off(art, PointerState.arrow, PointerState.arrow) < 3)); model.set.pointerPlain = new List<string>(); Check("and come again", Later(() => Wrong(art) == ""));
+        o.Stop(); Check("gives the arrow back", SystemPointer.Fingerprint() == arrow); Check("and all the others", Others().SequenceEqual(plain)); Check("no errors", o.failed == null, o.failed);
         File.WriteAllText(Path.Combine(dir, "screen.txt"), log.ToString()); return ok;
     }
 
@@ -352,6 +360,36 @@ static class SelfTest
         }) { IsBackground = true }.Start();
     }
 
+    /// Every pointer: is the place that is clicked where it seems to be, does it move without a jump, and does Windows show what was drawn?
+    static void PointerTests()
+    {
+        PointerSpec Of(PointerDesign d, double scale = 1) => new PointerSpec(d, null) { scale = scale }; Check("at least 20 pointers", Pointers.All.Length >= 20 && Pointers.All.Select(x => x.id).Distinct().Count() == Pointers.All.Length);
+        var states = new[] { PointerState.arrow }.Concat(Pointers.Groups.SelectMany(g => g.states)).ToArray(); Check("every state once", states.Length == 14 && states.Distinct().Count() == 14 && ((PointerState[])Enum.GetValues(typeof(PointerState))).All(states.Contains));
+        var results = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(); System.Threading.Tasks.Parallel.ForEach(Pointers.All, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, d =>
+        {
+            string why = ""; PointerFilm normal = null;
+            foreach (var x in states)
+            {
+                var a = PointerFilm.Make(Of(d), x); int f = a.frames.Length; if (x == PointerState.arrow) normal = a; bool still = x == PointerState.text || x == PointerState.precise, always = x == PointerState.busy || x == PointerState.starting || x == PointerState.drag || x == PointerState.help;
+                if (f > 1 != (d.moves && !still || always)) why += $" {x}: {f} steps"; if (a.n > 96 || a.x < 0 || a.y < 0 || a.x >= a.n || a.y >= a.n) why += $" {x}: size {a.n}, click {a.x},{a.y}";
+                if (!(x == PointerState.busy)) for (int i = 0; i < f; i++) if (a.Solid(i, x == PointerState.precise ? 5 : 3).there < 150) { why += $" {x}: nothing where it clicks in step {i}"; break; }
+                if (f > 1) { var steps = Enumerable.Range(0, f - 1).Select(i => a.Between(i, i + 1)).ToArray(); if (a.Between(f - 1, 0) > 1.6 * steps.Max() + 3) why += $" {x}: jumps at the end, {a.Between(f - 1, 0):0} after {steps.Max():0}"; if (always && steps.Max() < 1) why += $" {x}: does not move"; }
+                if (x != PointerState.arrow && a.n == normal.n && a.x == normal.x && Enumerable.Range(0, a.frames[0].Length).All(i => a.frames[0][i] == normal.frames[0][i])) why += $" {x}: looks like the arrow";
+                var big = PointerFilm.Make(new PointerSpec(d, new PointerLook { tilt = 77, glow = 1, line = 4, shadow = 1 }) { scale = 2.5, size = 2.5, still = true }, x); if (big.n > 256 || big.x < 0 || big.x >= big.n || big.y < 0 || big.y >= big.n) why += $" {x}: big one {big.n}";
+                double Turned(double t) => PointerFilm.Make(new PointerSpec(d, new PointerLook { tilt = t, shadow = 0 }) { scale = 2, still = true }, x).Solid(0).all; if (Math.Abs(Turned(130) / Turned(0) - 1) > 0.08) why += $" {x}: loses a part when turned, {Turned(0)} {Turned(130)}";
+                var c = a.Cursor(); foreach (int i in f > 1 ? new[] { 0, 9 } : new[] { 0 }) { double off = c == IntPtr.Zero ? 999 : a.Off(c, i); if (off > 3) why += $" {x}: Windows shows something else in step {i}, {off:0.0}"; } Native.DestroyIcon(c);
+            }
+            results[d.id] = why;
+        }); foreach (var d in Pointers.All) Check("pointer " + d.id, results[d.id] == "", results[d.id]);
+        var dot = PointerFilm.Make(Of(Pointers.Find("dot"))); Check("the dot is as big as it always was", Math.Abs(dot.Solid(0).all - 64) < 8, dot.Solid(0).all);
+        var s = new Settings { pointer = "katana" }; s.Look("katana", l => { l.main = "00FF88"; l.tilt = 30; }); s.Look("katana", l => l.glow = 0.7); var js = new System.Web.Script.Serialization.JavaScriptSerializer(); var t2 = js.Deserialize<Settings>(js.Serialize(s)); t2.Check(); var p = new PointerSpec(t2, Style.Builtins[0]);
+        Check("a changed pointer is kept", p.design.id == "katana" && p.main == "00FF88" && p.second == p.design.second && p.tilt == 30 && p.glow == 0.7 && p.line == p.design.line, p.Key); t2.Forget("katana"); Check("and can be put back", new PointerSpec(t2, Style.Builtins[0]).main == p.design.main);
+        var bad = js.Deserialize<Settings>("{\"pointer\":\"nope\",\"pointerPlain\":[\"text\",\"what\",\"text\",null],\"pointerSize\":900,\"pointerOpacity\":-4,\"pointers\":{\"neon\":{\"main\":\"zz\",\"line\":1e9,\"tilt\":-5000},\"what\":{},\"dot\":null}}"); bad.Check(); var q = new PointerSpec(bad.pointers["neon"] == null ? null : Pointers.Find("neon"), bad.LookOf("neon")); Check("nonsense in the settings does no harm", bad.pointer == "dot" && bad.pointerSize == 2.5 && bad.pointerOpacity == 0.3 && bad.pointers.Count == 1 && bad.pointerPlain.Count == 1 && q.main == q.design.main && q.line == 4 && q.tilt == 0, q.Key);
+        bad = js.Deserialize<Settings>("{\"pointers\":null,\"pointerPlain\":null}"); bad.Check(); Check("no pointers in the settings", bad.pointers.Count == 0 && bad.pointerPlain.Count == 0); var old = js.Deserialize<Settings>("{\"selected\":\"fox\",\"hidePointer\":true,\"showDot\":true}"); old.Check(); Check("older settings keep the dot", old.pointer == "dot" && old.hidePointer && old.showDot && new PointerSpec(old, Style.Builtins[0]).states.Count == 13);
+        s.pointerMatch = true; var fox = Style.Builtins.First(x => x.id == "fox"); Check("takes the character's colours", new PointerSpec(s, fox).second == fox.fur && new PointerSpec(s, fox).main != "00FF88");
+        var maker = new PointerMaker(); maker.Want(Of(Pointers.Find("fish"))); Check("made beside everything else", SpinWait.SpinUntil(() => maker.Ready != null, 5000) && maker.Ready.key == Of(Pointers.Find("fish")).Key); var all = new PointerSpec(new Settings { pointer = "paw" }, fox); SpinWait.SpinUntil(() => { maker.Want(all); Thread.Sleep(5); return maker.Ready.key == all.Key && maker.Ready.whole; }, 10000); Check("with all its states", maker.Ready.whole && all.states.All(x => maker.Ready[x] != null));
+    }
+
     public static bool StudioTest(string dir)
     {
         Directory.CreateDirectory(dir); Watch(Path.Combine(dir, "studio.txt"), 240);
@@ -364,7 +402,7 @@ static class SelfTest
         var picked = s.Paint(Mood.Part.accent); model.Select("frostbun"); Wait(0.8); Check("the window takes the character's colours", s.Paint(Mood.Part.accent) == Mood.Of(model.Current)[Mood.Part.accent] && s.Paint(Mood.Part.accent) != picked && bad == null, bad);
         foreach (var l in Lang.All)
         {
-            step = "language " + l.id; model.Speak(l.id); var on = new[] { "bear", "tuxedo", "phoenix", "marmalade", "dragon", "kage", "penguin", "midnight" };
+            step = "language " + l.id; model.Speak(l.id); var on = new[] { "bear", "tuxedo", "phoenix", "marmalade", "dragon", "kage", "penguin", "neo", "midnight" };
             for (int i = 0; i < on.Length; i++) { model.Select(on[i]); s.OpenTab(i); Wait(0.15); if (l.id == "en" || l.id == "vi" || i == Studio.Tabs - 1) s.Snap(Path.Combine(dir, l.id + "-" + i + ".png")); }
         }
         Check("switches languages while open", bad == null && model.custom.Count == 0, bad); step = "language list"; s.OpenLanguages(true); Wait(0.3); Check("the list of languages opens", s.LanguagesOpen); s.OpenLanguages(false); Wait(0.3); Check("and closes", !s.LanguagesOpen && bad == null, bad); model.Speak("en");

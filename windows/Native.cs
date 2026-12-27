@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -37,6 +39,7 @@ static class Native
     [DllImport("user32.dll")] public static extern IntPtr LoadCursor(IntPtr inst, IntPtr name);
     [DllImport("user32.dll", SetLastError = true)] public static extern bool SetSystemCursor(IntPtr cursor, uint id);
     [DllImport("user32.dll")] public static extern IntPtr CreateIconIndirect(ref ICONINFO i);
+    [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr CreateIconFromResourceEx(byte[] bits, int size, bool icon, int version, int w, int h, int flags);
     [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr i);
     [DllImport("user32.dll")] public static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr icon, int w, int h, int step, IntPtr brush, int flags);
     [DllImport("user32.dll", SetLastError = true)] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);
@@ -108,47 +111,51 @@ static class Reach
     }
 }
 
-/// Swaps Windows' arrow for a dot (or for nothing). Text, hand and resize pointers carry meaning, so those stay as they are.
+/// Puts our own pointers in the place of those of Windows, or nothing at all.
 static class SystemPointer
 {
-    static readonly uint[] Ids = { 32512, 32650 };      // the arrow, and the arrow with a spinner
-    public static readonly IntPtr Arrow = Native.LoadCursor(IntPtr.Zero, (IntPtr)32512), Starting = Native.LoadCursor(IntPtr.Zero, (IntPtr)32650), Wait = Native.LoadCursor(IntPtr.Zero, (IntPtr)32514);
-    static readonly object gate = new object(); static bool changed;
+    public static readonly IntPtr Starting = Native.LoadCursor(IntPtr.Zero, (IntPtr)32650), Wait = Native.LoadCursor(IntPtr.Zero, (IntPtr)32514);
+    static readonly object gate = new object(); static readonly HashSet<PointerState> given = new HashSet<PointerState>(); static long mine; static string arrow, rest, coming; static int next;
 
-    public static void Replace(bool dot, double scale)
+    static void Give(PointerState s, IntPtr c) { if (c != IntPtr.Zero && !Native.SetSystemCursor(c, (uint)s)) Native.DestroyIcon(c); else given.Add(s); }        // Windows takes over the pointer it is given
+    /// The arrow is hidden when `a` is null. While something is dragged the arrow looks different, if that was asked for.
+    public static void Replace(PointerArt a, bool drag = false)
     {
         lock (gate)
         {
-            foreach (var id in Ids) { var c = Make(dot, scale); if (c != IntPtr.Zero && !Native.SetSystemCursor(c, id)) Native.DestroyIcon(c); }    // Windows takes over the cursor it is given
-            changed = true;
+            if (given.Count > 0 && Fingerprint() != mine) Forget();     // somebody else changed them
+            if (a == null) { foreach (var s in new[] { PointerState.arrow, PointerState.starting }) Give(s, Nothing()); arrow = "none"; mine = Fingerprint(); return; }
+            // One that shall be Windows' own again comes back only together with all the others.
+            if (given.Any(x => x != PointerState.arrow && !a.spec.states.Contains(x))) { Native.SystemParametersInfo(0x57, 0, IntPtr.Zero, 0); Forget(); }
+            string now = a.key + (drag ? " drag" : ""); if (arrow != now) { bool hidden = arrow == "none"; Give(PointerState.arrow, ((drag ? a[PointerState.drag] : null) ?? a[PointerState.arrow]).Cursor()); if (hidden && a.whole && a[PointerState.starting] is PointerFilm f) Give(PointerState.starting, f.Cursor()); arrow = now; mine = Fingerprint(); }
         }
     }
-    public static void Restore(bool force = false) { lock (gate) { if (!changed && !force) return; Native.SystemParametersInfo(0x57, 0, IntPtr.Zero, 0); changed = false; } }   // reload the user's own set
-
-    static IntPtr Make(bool dot, double scale)
+    /// The other states follow one at a time, so that the cat doesn't stop for them. False when there are no more.
+    public static bool More(PointerArt a)
     {
-        int n = Math.Max(32, Native.GetSystemMetrics(13));
-        using (var s = new Surface(n, n))
+        lock (gate)
         {
-            s.Clear();
-            if (dot) using (var g = System.Drawing.Graphics.FromImage(s.bmp))
-                {
-                    float r = 4.5f * (float)scale, m = n / 2f; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    g.FillEllipse(System.Drawing.Brushes.White, m - r, m - r, 2 * r, 2 * r); float q = r - 1.5f * (float)scale;
-                    using (var b = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(64, 64, 64))) g.FillEllipse(b, m - q, m - q, 2 * q, 2 * q);
-                }
-            var pixels = new byte[n * n * 4]; Marshal.Copy(s.bits, pixels, 0, pixels.Length);
-            int row = (n + 15) / 16 * 2; var mask = new byte[row * n]; for (int i = 0; i < mask.Length; i++) mask[i] = 255;
-            var info = new Native.ICONINFO { x = n / 2, y = n / 2, mask = Native.CreateBitmap(n, n, 1, 1, mask), color = Native.CreateBitmap(n, n, 1, 32, pixels) };
-            var c = Native.CreateIconIndirect(ref info); Native.DeleteObject(info.mask); Native.DeleteObject(info.color); return c;
+            if (!a.whole || rest == a.key || arrow == null || arrow == "none") return false; if (coming != a.key) { coming = a.key; next = 0; }
+            while (next < a.spec.states.Count && a.spec.states[next] == PointerState.drag) next++; if (next < a.spec.states.Count) { var s = a.spec.states[next++]; Give(s, a[s].Cursor()); return true; }
+            rest = a.key; return false;
         }
     }
-    /// What the arrow looks like right now, as a number. For the tests.
-    public static unsafe long Fingerprint()
+    static void Forget() { given.Clear(); arrow = rest = coming = null; }
+    /// False when somebody else changed the pointers, as Windows does when its theme changes.
+    public static bool Ours { get { lock (gate) return given.Count > 0 && Fingerprint() == mine; } }
+    public static void Restore(bool force = false) { lock (gate) { if (given.Count == 0 && !force) return; Native.SystemParametersInfo(0x57, 0, IntPtr.Zero, 0); Forget(); } }   // reload the user's own set
+
+    static IntPtr Nothing()
+    {
+        const int n = 32; var mask = new byte[n * n / 8]; for (int i = 0; i < mask.Length; i++) mask[i] = 255;
+        var info = new Native.ICONINFO { mask = Native.CreateBitmap(n, n, 1, 1, mask), color = Native.CreateBitmap(n, n, 1, 32, new byte[n * n * 4]) }; var c = Native.CreateIconIndirect(ref info); Native.DeleteObject(info.mask); Native.DeleteObject(info.color); return c;
+    }
+    /// What the arrow looks like right now, as a number.
+    public static unsafe long Fingerprint(int id = 32512)
     {
         using (var s = new Surface(64, 64))
         {
-            s.Clear(); Native.DrawIconEx(s.dc, 0, 0, Native.LoadCursor(IntPtr.Zero, (IntPtr)32512), 64, 64, 0, IntPtr.Zero, 3); Native.GdiFlush();
+            s.Clear(); Native.DrawIconEx(s.dc, 0, 0, Native.LoadCursor(IntPtr.Zero, (IntPtr)id), 64, 64, 0, IntPtr.Zero, 3); Native.GdiFlush();
             long h = 17; var p = (uint*)s.bits; for (int i = 0; i < 64 * 64; i++) h = h * 31 + p[i]; return h;
         }
     }

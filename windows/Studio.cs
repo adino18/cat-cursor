@@ -31,11 +31,11 @@ sealed class Studio : Window
     readonly CheckBox power = new CheckBox { VerticalAlignment = VerticalAlignment.Center }; readonly Button bone, delete, bubble; readonly List<Button> sections = new List<Button>(); readonly TranslateTransform slide = new TranslateTransform(); readonly StackPanel bottom = new StackPanel(); readonly Rows wrap = new Rows { Margin = new Thickness(20, 0, 20, 10), VerticalAlignment = VerticalAlignment.Bottom };
     readonly Dictionary<Act, Button> moves = new Dictionary<Act, Button>(); readonly List<(string id, Button button)> tiles = new List<(string, Button)>(); readonly Dictionary<string, string> dressed = new Dictionary<string, string>(); readonly Picker picker = new Picker();
     WriteableBitmap frame; Surface canvas; readonly Powers powers = new Powers(); readonly Travel travel = new Travel(); readonly Hop leap = new Hop(); double hopAt; readonly List<Spark> none = new List<Spark>(); Surface echo; Act? cue; TimeSpan last, rest; double slow, coarse = 1; string shown = "", listed = "", form = "", standing = "";
-    static readonly (string icon, string text)[] Sections = { ("who", "edit.character"), ("sets", "edit.sets"), ("coat", "edit.coat"), ("face", "edit.face"), ("shape", "edit.shape"), ("extras", "edit.extras"), ("sticker", "edit.sticker"), ("cursor", "tab.cursor") }; new const int Cursor = 7; public static int Tabs => Sections.Length;
+    static readonly (string icon, string text)[] Sections = { ("who", "edit.character"), ("sets", "edit.sets"), ("coat", "edit.coat"), ("face", "edit.face"), ("shape", "edit.shape"), ("extras", "edit.extras"), ("sticker", "edit.sticker"), ("pointer", "tab.cursor"), ("cursor", "cursor.onScreen") }; const int Arrows = 7; new const int Cursor = 8; public static int Tabs => Sections.Length;
     Genre rack;     // which hats and clothes are shown
     readonly Popup talk = new Popup { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Bottom, HorizontalOffset = -190, VerticalOffset = -12, PopupAnimation = Theme.Still ? PopupAnimation.None : PopupAnimation.Fade }; DateTime hushed;
     double u = 2, sharp = 1, dpi = 1; Point feet; readonly BitmapCache still = new BitmapCache();       // the turntable is only drawn again when it turns or changes colour
-    readonly Lamp[] paint = Mood.Parts.Select(p => new Lamp()).ToArray(); Mood from, to, now; double turning = 1; bool placed, smooth;
+    readonly Lamp[] paint = Mood.Parts.Select(p => new Lamp()).ToArray(); Mood from, to, now; double turning = 1; bool placed, smooth; double lights = 1 / 60.0;      // the colours take half a second, however slow the drawing is
 
     public Studio(Model m, int firstTab = 0)
     {
@@ -73,7 +73,7 @@ sealed class Studio : Window
         delete = Make("gallery.delete", "move", AskDelete); delete.Height = 34; var surprise = Make("gallery.surprise", "primary", () => model.Add(Skin.Surprise())); var copy = Make("gallery.copy", "pill", model.Duplicate); copy.Margin = new Thickness(8, 0, 4, 0);
         var foot = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 12, 10, 14) }; foreach (var b in new[] { surprise, copy, delete }) foot.Children.Add(b);
         var rule = new Border { Height = 1 }; rule.SetResourceReference(Border.BackgroundProperty, "line"); bottom.Children.Add(rule); bottom.Children.Add(foot);
-        panel.Content = side; var stack = new DockPanel(); foreach (var (x, d) in new (UIElement, Dock)[] { (head, Dock.Top), (tabs, Dock.Top), (bottom, Dock.Bottom) }) { DockPanel.SetDock(x, d); stack.Children.Add(x); } stack.Children.Add(panel);
+        panel.Content = side; var stack = new DockPanel(); foreach (var (x, d) in new (UIElement, Dock)[] { (head, Dock.Top), (tabs, Dock.Top), (pin, Dock.Top), (bottom, Dock.Bottom) }) { DockPanel.SetDock(x, d); stack.Children.Add(x); } stack.Children.Add(panel);
         var card = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Child = stack, Margin = new Thickness(0, 12, 20, 6) }; card.SetResourceReference(Border.BackgroundProperty, "panel"); card.SetResourceReference(Border.BorderBrushProperty, "line");
 
         // The shelf
@@ -84,7 +84,7 @@ sealed class Studio : Window
         Grid.SetColumnSpan(back.View, 2); Grid.SetRowSpan(back.View, 2); Grid.SetColumn(card, 1); Grid.SetRow(shelf, 1); Grid.SetColumnSpan(shelf, 2); foreach (UIElement x in new UIElement[] { back.View, view, card, shelf, picker, talk }) all.Children.Add(x); Content = all;
         Play(Act.idle); Light(Mood.Of(model.Current), false); Tab(tab); Speak();
         model.Changed += Refresh; model.Toggled += Refresh; model.Spoke += Speak; CompositionTarget.Rendering += Tick; SourceInitialized += (o, e) => Caption();
-        Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; later?.Stop(); forTiles.Clear(); forShelf.Clear(); talk.IsOpen = picker.IsOpen = false; canvas?.Dispose(); echo?.Dispose(); glow.Dispose(); model.Save(); };
+        Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; later?.Stop(); beat.Stop(); forTiles.Clear(); forShelf.Clear(); talk.IsOpen = picker.IsOpen = false; canvas?.Dispose(); echo?.Dispose(); glow.Dispose(); model.Save(); };
     }
 
     Button Make(string key, string look, Action a, bool stays = true) { var b = new Button { Content = L(key), Style = (System.Windows.Style)Theme.Styles[look] }; if (stays) texts.Add(() => b.Content = L(key)); b.Click += (o, e) => a(); return b; }
@@ -92,7 +92,7 @@ sealed class Studio : Window
          moves[a].Tag = "on"; cue = a; if (a == Act.run && model.set.ride == "any") anim.ride = Ride.any.Pick(); if (a == Act.play) anim.toys = Toys.Read(model.set.toy); anim.play(a, true); }
     /// Hats and clothes are shown where the ones it wears belong.
     void Rack() { var s = model.Current; if (s.hat != Hat.none) rack = Skin.Of(s.hat); else if (s.accessory != Accessory.none) rack = Skin.Of(s.accessory); }
-    void Tab(int i) { bool other = tab != i; tab = i; if (other) Rack(); bottom.Visibility = i < Cursor ? Visibility.Visible : Visibility.Collapsed; for (int n = 0; n < sections.Count; n++) { sections[n].Tag = n == i ? "on" : null; ((FrameworkElement)sections[n].Content).Opacity = n == i ? 1 : 0.62; } form = ""; Fill(); panel.ScrollToTop(); Knob(other); if (other) Ease(side, OpacityProperty, 0, 1, 0.18); }
+    void Tab(int i) { bool other = tab != i; tab = i; if (other) Rack(); bottom.Visibility = i < Arrows ? Visibility.Visible : Visibility.Collapsed; pin.Visibility = i == Arrows ? Visibility.Visible : Visibility.Collapsed; if (i != Arrows) beat.Stop(); for (int n = 0; n < sections.Count; n++) { sections[n].Tag = n == i ? "on" : null; ((FrameworkElement)sections[n].Content).Opacity = n == i ? 1 : 0.62; } form = ""; Fill(); panel.ScrollToTop(); Knob(other); if (other) Ease(side, OpacityProperty, 0, 1, 0.18); }
     void Knob(bool move) { double x = ((FrameworkElement)sections[0].Parent).ActualWidth / Sections.Length * tab; if (move) Ease(slide, TranslateTransform.XProperty, null, x, 0.22); else { slide.BeginAnimation(TranslateTransform.XProperty, null); slide.X = x; } }
     static void Ease(IAnimatable o, DependencyProperty p, double? a, double b, double secs)
     {
@@ -129,7 +129,7 @@ sealed class Studio : Window
     void Tick(object o, EventArgs e)
     {
         var t = ((RenderingEventArgs)e).RenderingTime; if (t == last || t < rest || WindowState == WindowState.Minimized) return;
-        float dt = last == TimeSpan.Zero ? 1 / 60f : M.clamp((float)(t - last).TotalSeconds, 0.001f, 0.05f); last = t;
+        float dt = last == TimeSpan.Zero ? 1 / 60f : M.clamp((float)(t - last).TotalSeconds, 0.001f, 0.05f); if (last != TimeSpan.Zero) lights = Math.Min(0.5, (t - last).TotalSeconds); last = t;
         // Without a graphics card one frame can take 50 ms. Then as much time is left for clicks and for the small pictures.
         var w = System.Diagnostics.Stopwatch.StartNew(); Draw(dt); double took = w.Elapsed.TotalSeconds; rest = t + TimeSpan.FromSeconds(took > 0.004 ? 2.2 * took : 0);
         slow += (took - slow) * 0.15; if (slow > 0.02) coarse = 0.6;       // and the character is drawn with fewer pixels from then on
@@ -137,7 +137,7 @@ sealed class Studio : Window
     void Draw(float dt)
     {
         if (!placed) Place(); if (!placed) return;
-        if (turning < 1) { turning = Math.Min(1, turning + dt / 0.5); Shine(turning == 1 ? to : Mood.Mix(from, to, turning * turning * (3 - 2 * turning))); }
+        if (turning < 1) { turning = Math.Min(1, turning + lights / 0.5); Shine(turning == 1 ? to : Mood.Mix(from, to, turning * turning * (3 - 2 * turning))); }
         // Running shows the chosen ride. It changes only when the last one is gone.
         var way = Rides.Read(model.set.ride); if (way == Ride.any) way = anim.ride; if (anim.ride != way && anim.rideShow == 0) anim.ride = way; anim.riding = act == Act.run && anim.ride == way && way.Vehicle(); anim.speed = act == Act.run ? 300 : 0;
         if (act == Act.run && anim.ride.Jumps()) { hopAt += dt; if (!leap.Busy && hopAt > 1.5) { hopAt = 0; leap.ride = anim.ride; leap.t = 0; } } leap.Step(dt); anim.warp = leap.Warp;
@@ -174,12 +174,12 @@ sealed class Studio : Window
     }
 
     static readonly Dictionary<string, BitmapSource> thumbs = new Dictionary<string, BitmapSource>();
-    static BitmapSource Source(System.Drawing.Bitmap b)
+    static BitmapSource Source(System.Drawing.Bitmap b, double res = 96)
     {
         using (b)
         {
             var d = b.LockBits(new System.Drawing.Rectangle(0, 0, b.Width, b.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-            try { var s = BitmapSource.Create(b.Width, b.Height, 96, 96, PixelFormats.Pbgra32, null, d.Scan0, d.Stride * d.Height, d.Stride); s.Freeze(); return s; } finally { b.UnlockBits(d); }
+            try { var s = BitmapSource.Create(b.Width, b.Height, res, res, PixelFormats.Pbgra32, null, d.Scan0, d.Stride * d.Height, d.Stride); s.Freeze(); return s; } finally { b.UnlockBits(d); }
         }
     }
     public static System.Drawing.Bitmap ThumbPicture(Style s, int px) => Still.Image(s, heading: -2.2f, scale: px / Still.ThumbArea(s).Width + 0.0001f, crop: Still.ThumbArea(s));
@@ -265,15 +265,14 @@ sealed class Studio : Window
     readonly List<Action<Style>> updates = new List<Action<Style>>(), pictures = new List<Action<Style>>(); DispatcherTimer later;
     void Fill()
     {
-        var s = model.Current; for (int i = 1; i < Cursor; i++) { sections[i].IsEnabled = s.animal != Animal.picture || i == 6; } if (!sections[tab].IsEnabled) { Tab(0); return; }
+        var s = model.Current; for (int i = 1; i < Arrows; i++) { sections[i].IsEnabled = s.animal != Animal.picture || i == 6; } if (!sections[tab].IsEnabled) { Tab(0); return; }
         foreach (var p in sections) ((FrameworkElement)p.Content).InvalidateVisual();
-        string need = tab == Cursor ? "cursor" : $"{tab} {s.animal} {s.pattern == Pattern.solid} {Skin.Special(s.pattern)} {rack} {Skin.Suit(s.pattern)} {s.accessory == Accessory.none} {s.hat == Hat.none} {s.hero == Power.none}"; bool built = need != form;
-        if (built) { form = need; forTiles.Clear(); side.Children.Clear(); updates.Clear(); pictures.Clear(); if (tab == Cursor) CursorForm(); else StyleForm(s, tab); }
+        string need = tab == Cursor ? "cursor" : tab == Arrows ? "pointer" : $"{tab} {s.animal} {s.pattern == Pattern.solid} {Skin.Special(s.pattern)} {rack} {Skin.Suit(s.pattern)} {s.accessory == Accessory.none} {s.hat == Hat.none} {s.hero == Power.none}"; bool built = need != form;
+        if (built) { form = need; forTiles.Clear(); side.Children.Clear(); updates.Clear(); pictures.Clear(); if (tab == Cursor) CursorForm(); else if (tab == Arrows) PointerForm(); else StyleForm(s, tab); }
         filling = true; foreach (var u in updates) u(s); filling = false;
         // The pictures of the choices show the character itself. While something is being dragged they wait a moment.
         if (pictures.Count == 0) return; if (built) { Shots(s); return; }
-        if (later == null) { later = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.14) }; later.Tick += (o, e) => { later.Stop(); Shots(model.Current); }; }
-        later.Stop(); later.Start();
+        Later();
     }
     void Shots(Style s) { forTiles.Clear(); foreach (var p in pictures) p(s); }
     void Head(string t) => side.Children.Add(new TextBlock { Text = t, FontSize = 14.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, side.Children.Count == 0 ? 8 : 20, 0, 8) });
@@ -307,12 +306,13 @@ sealed class Studio : Window
         var b = new Slider { Minimum = lo, Maximum = hi, SmallChange = (hi - lo) / 50, LargeChange = (hi - lo) / 10 }; b.ValueChanged += (o, e) => { if (!filling) model.Edit(s => put(s, b.Value)); };
         updates.Add(s => { if (Math.Abs(b.Value - get(s)) > 1e-4) b.Value = get(s); }); Row(t, b);
     }
-    void Tint(string t, Func<Style, string> get, Action<Style, string> put)
+    void Tint(string t, Func<Style, string> get, Action<Style, string> put) => Swatch(t, get, h => model.Edit(x => put(x, h)), () => { var s = model.Current; return new[] { s.fur, s.fur2, s.inner, s.eye, s.pupil, s.accessoryColor, s.outline, s.accent }; });
+    void Swatch(string t, Func<Style, string> get, Action<string> put, Func<string[]> near)
     {
         var chip = Theme.Chip(Colors.Black, 24); var code = new TextBlock { FontFamily = Theme.Mono, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
         var both = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) }; both.Children.Add(code); both.Children.Add(chip);
         var b = new Button { Content = both, HorizontalAlignment = HorizontalAlignment.Right, Style = (System.Windows.Style)Theme.Styles["bare"], Cursor = System.Windows.Input.Cursors.Hand };
-        b.Click += (o, e) => { var s = model.Current; picker.Open(t, b, get(s), new[] { s.fur, s.fur2, s.inner, s.eye, s.pupil, s.accessoryColor, s.outline, s.accent }, h => model.Edit(x => put(x, h))); };
+        b.Click += (o, e) => picker.Open(t, b, get(model.Current), near(), put);
         updates.Add(s => { chip.Background = new SolidColorBrush(Mood.Of(get(s))); code.Text = "#" + get(s).ToUpperInvariant(); }); Row(t, b, 180);
     }
     CheckBox Check(string t, Func<bool> get, Action<bool> put)
@@ -390,16 +390,84 @@ sealed class Studio : Window
         catch (Exception e) when (e is OutOfMemoryException || e is System.IO.IOException || e is UnauthorizedAccessException) { Tell(L("picture.bad")); }
     }
 
+    static string Percent(double v) => Math.Round(v * 100) + "%";
+    /// A slider for a setting that has nothing to do with the character, with its value beside it.
+    Slider Level(string t, double lo, double hi, Func<double> get, Action<double> put, Func<double, string> say)
+    {
+        var b = new Slider { Minimum = lo, Maximum = hi, SmallChange = (hi - lo) / 50, LargeChange = (hi - lo) / 10 }; var n = new TextBlock { Width = 44, TextAlignment = TextAlignment.Right, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center }; n.SetResourceReference(TextBlock.ForegroundProperty, "soft");
+        b.ValueChanged += (o, e) => { n.Text = say(b.Value); if (!filling) { put(b.Value); model.SaveSoon(); } }; updates.Add(s => { b.Value = get(); n.Text = say(b.Value); });
+        var both = new DockPanel(); DockPanel.SetDock(n, Dock.Right); both.Children.Add(n); both.Children.Add(b); Row(t, both, 92); AutomationProperties.SetName(b, t); return b;
+    }
+
+    // ---- the pointer
+    readonly Border pin = new Border { Height = 104, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Margin = new Thickness(20, 12, 20, 0), Visibility = Visibility.Collapsed };      // stays in sight while the rest scrolls
+    readonly PointerMaker arrows = new PointerMaker(); readonly DispatcherTimer beat = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(33) };
+    static readonly Dictionary<string, BitmapSource> points = new Dictionary<string, BitmapSource>();
+    static BitmapSource Point(PointerSpec s, PointerState state = PointerState.arrow) { string key = state + " " + s.Key; if (points.TryGetValue(key, out var hit)) return hit; if (points.Count > 200) points.Clear(); return points[key] = Source(PointerFilm.Tile(s, 92, state)); }
+    void PointerForm()
+    {
+        var c = model.set; var kinds = Pointers.All; var edits = new List<FrameworkElement>(); PointerSpec Now() => new PointerSpec(c, model.Current); bool Drawn() => c.hidePointer && c.showDot;
+        void Changed() { model.SaveSoon(); Fill(); }
+        // It moves on light and on dark, bigger than it will be, so every change is seen at once.
+        var night = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+        foreach (var (at, hex) in new[] { (0.0, "F1F1EE"), (0.5, "F1F1EE"), (0.5, "191B23"), (1.0, "191B23") }) night.GradientStops.Add(new GradientStop(Mood.Of(hex), at)); night.Freeze(); pin.Background = night; pin.SetResourceReference(Border.BorderBrushProperty, "line");
+        var halves = new UniformGrid { Columns = 2 }; var seen = new[] { new Image { Stretch = Stretch.None }, new Image { Stretch = Stretch.None } }; foreach (var i in seen) halves.Children.Add(i); pin.Child = halves; AutomationProperties.SetName(pin, L("tab.cursor"));
+        BitmapSource[] film = null; string filmed = ""; double shownAt = 0; var clock = System.Diagnostics.Stopwatch.StartNew(); int pace = 4;
+        beat.Stop(); if (tick != null) beat.Tick -= tick; beat.Tick += tick = (o, e) =>
+        {
+            if (tab != Arrows || !IsVisible || WindowState == WindowState.Minimized) return;
+            halves.Opacity = Drawn() ? 1 : 0; var want = Now(); want.scale = 1.4 * dpi; want.size = Math.Min(want.size, 1.5); want.states = viewed == PointerState.arrow ? new List<PointerState>() : new List<PointerState> { viewed }; string key = want.Key;
+            if (arrows.Ready?.key == key && arrows.Ready.whole) { if (filmed != key) { filmed = key; var a = arrows.Ready[viewed]; pace = a.ticks; film = Enumerable.Range(0, a.frames.Length).Select(i => Source(a.Picture(i), 96 * dpi)).ToArray(); } } else arrows.Want(want);
+            if (film == null) return; if (film.Length > 1) shownAt = clock.Elapsed.TotalSeconds * 60 / pace; var f = film[(int)shownAt % film.Length]; foreach (var i in seen) if (i.Source != f) i.Source = f;
+        }; beat.Start();
+
+        // Windows' own, none, and then the designs, each with the colours it was given.
+        Head(L("tab.cursor")); var pics = new List<(Image, PointerDesign)>();
+        Choose(L("tab.cursor"), new[] { L("pointer.windows"), L("pointer.none") }.Concat(kinds.Select(k => L("pointer." + k.id))).ToArray(), s => !c.hidePointer ? 0 : !c.showDot ? 1 : 2 + Array.FindIndex(kinds, k => k.id == c.pointer),
+            i => { viewed = PointerState.arrow; c.hidePointer = i > 0; if (i > 0) c.showDot = i > 1; if (i > 1) c.pointer = kinds[i - 2].id; Changed(); }, null,
+            i => { if (i == 1) return None(); if (i == 0) return new Pic(46, 46, (g, z) => Bits.Plain(g, z)) { Margin = new Thickness(0, 3, 0, 3) }; var p = (Image)Middle(null); pics.Add((p, kinds[i - 2])); return p; });
+        pictures.Add(s => { foreach (var (p, k) in pics) { var x = c.pointerMatch ? new PointerSpec(c, s) { design = k } : null; var own = new PointerSpec(k, c.LookOf(k.id)); if (x != null) { own.main = x.main; own.second = x.second; } Soon(forTiles, p, () => Point(own)); } });
+
+        // Every state can be ours or Windows' own. The one under the mouse is shown above.
+        Head(L("pointer.states")); var grid = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, -6, 6) }; side.Children.Add(grid);
+        foreach (var (id, all) in Pointers.Groups)
+        {
+            var im = (Image)Middle(null); im.Width = im.Height = 54; var p = new StackPanel { Margin = new Thickness(3, 5, 3, 7) }; p.Children.Add(im); p.Children.Add(new TextBlock { Text = L("pointer.on." + id), FontSize = 11.5, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, LineHeight = 14, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Margin = new Thickness(0, 3, 0, 0) });
+            var b = new Button { Content = p, Style = (System.Windows.Style)Theme.Styles["choice"], Margin = new Thickness(0, 0, 6, 6) }; AutomationProperties.SetName(b, L("pointer.states") + ": " + L("pointer.on." + id)); grid.Children.Add(b);
+            b.Click += (o, e) => { bool on = c.pointerPlain.Contains(id); c.pointerPlain = on ? c.pointerPlain.Where(x => x != id).ToList() : c.pointerPlain.Concat(new[] { id }).ToList(); Changed(); }; b.MouseEnter += (o, e) => viewed = all[0]; b.MouseLeave += (o, e) => viewed = PointerState.arrow;
+            updates.Add(s => { bool on = !c.pointerPlain.Contains(id); b.Tag = on ? "on" : null; b.IsEnabled = Drawn(); im.Opacity = on ? 1 : 0.35; AutomationProperties.SetItemStatus(b, on ? L("state.on") : ""); }); pictures.Add(s => Soon(forTiles, im, () => Point(new PointerSpec(c, s) { states = new List<PointerState>() }, all[0])));
+        }
+        Note(L("pointer.statesNote"));
+
+        Head(L("pointer.adjust"));
+        void Part(string t, double lo, double hi, Func<PointerSpec, double> get, Action<PointerLook, double> put, Func<double, string> say, Func<PointerDesign, bool> fits = null)
+        {
+            var b = Level(t, lo, hi, () => get(new PointerSpec(Pointers.Find(c.pointer), c.LookOf(c.pointer))), v => c.Look(c.pointer, l => put(l, v)), say); var row = (FrameworkElement)side.Children[side.Children.Count - 1]; b.ValueChanged += (o, e) => { if (!filling) Later(); };
+            updates.Add(s => { row.IsEnabled = Drawn() && (fits == null || fits(Pointers.Find(c.pointer))); row.Opacity = row.IsEnabled ? 1 : 0.4; });
+        }
+        void Colour(string t, Func<PointerSpec, string> get, Action<PointerLook, string> put, bool matched)
+        {
+            Swatch(t, s => get(Now()), h => { c.Look(c.pointer, l => put(l, h)); if (matched && c.pointerMatch) { c.pointerMatch = false; } Changed(); }, () => { var n = Now(); var s = model.Current; return new[] { n.main, n.second, n.rim, n.design.main, n.design.second, n.design.rim, s.accent, s.fur }; });
+            var row = (FrameworkElement)side.Children[side.Children.Count - 1]; updates.Add(s => { row.IsEnabled = Drawn(); row.Opacity = row.IsEnabled ? 1 : 0.4; });
+        }
+        Level(L("cursor.size"), 0.6, 2.5, () => c.pointerSize, v => c.pointerSize = v, Percent); Level(L("cursor.opacity"), 0.3, 1, () => c.pointerOpacity, v => c.pointerOpacity = v, Percent);
+        Colour(L("pointer.main"), s => s.main, (l, h) => l.main = h, true); Colour(L("pointer.second"), s => s.second, (l, h) => l.second = h, true); Colour(L("pointer.rim"), s => s.rim, (l, h) => l.rim = h, false);
+        Check(L("pointer.match"), () => c.pointerMatch, v => { c.pointerMatch = v; Changed(); });
+        Part(L("pointer.line"), 0, 4, s => s.line, (l, v) => l.line = v, v => v.ToString("0.0", Lang.Culture)); Part(L("pointer.glow"), 0, 1, s => s.glow, (l, v) => l.glow = v, Percent); Part(L("pointer.shadow"), 0, 1, s => s.shadow, (l, v) => l.shadow = v, Percent);
+        Part(L("pointer.tilt"), -180, 180, s => s.tilt, (l, v) => l.tilt = Math.Abs(v) < 3 ? 0 : v, v => Math.Round(Math.Abs(v) < 3 ? 0 : v) + "\u00B0", k => k.id != "dot"); Part(L("pointer.speed"), 0, 1, s => s.speed, (l, v) => l.speed = v, v => v < 0.015 ? L("pointer.stands") : Percent(v), k => k.moves);
+        var back = Make("pointer.reset", "pill", () => { c.Forget(c.pointer); c.pointerSize = c.pointerOpacity = 1; c.pointerMatch = false; Changed(); }, false); back.HorizontalAlignment = HorizontalAlignment.Left; back.Margin = new Thickness(0, 10, 0, 0); side.Children.Add(back);
+    }
+    EventHandler tick; PointerState viewed = PointerState.arrow;
+    /// The small pictures follow a moment after the last change.
+    void Later()
+    {
+        if (later == null) { later = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.14) }; later.Tick += (o, e) => { later.Stop(); Shots(model.Current); }; }
+        later.Stop(); later.Start();
+    }
+
     void CursorForm()
     {
-        var c = model.set; Slider vol = null; CheckBox dot = null;
-        Slider Level(string t, double lo, double hi, Func<double> get, Action<double> put, Func<double, string> say)
-        {
-            var b = new Slider { Minimum = lo, Maximum = hi, SmallChange = (hi - lo) / 50, LargeChange = (hi - lo) / 10 }; var n = new TextBlock { Width = 44, TextAlignment = TextAlignment.Right, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center }; n.SetResourceReference(TextBlock.ForegroundProperty, "soft");
-            b.ValueChanged += (o, e) => { n.Text = say(b.Value); if (!filling) { put(b.Value); model.SaveSoon(); } }; updates.Add(s => { b.Value = get(); n.Text = say(b.Value); });
-            var both = new DockPanel(); DockPanel.SetDock(n, Dock.Right); both.Children.Add(n); both.Children.Add(b); Row(t, both, 92); AutomationProperties.SetName(b, t); return b;
-        }
-        string Percent(double v) => Math.Round(v * 100) + "%";
+        var c = model.set; Slider vol = null;
         Head(L("cursor.onScreen")); Level(L("cursor.size"), 36, 150, () => c.size, v => c.size = v, v => Math.Round(v).ToString()); Level(L("cursor.opacity"), 0.3, 1, () => c.opacity, v => c.opacity = v, Percent);
         Level(L("cursor.distance"), 0, 200, () => c.distance, v => c.distance = v, v => Math.Round(v).ToString()); Note(L("cursor.distanceNote"));
         // How it gets around: every tile shows the character itself doing it.
@@ -409,8 +477,6 @@ sealed class Studio : Window
         Head(L("toy.title")); var toys = (Plaything[])Enum.GetValues(typeof(Plaything)); var balls = new List<(Image, Plaything)>(); string wool = "";
         Choose(L("toy.title"), toys.Select(k => L("toy." + k)).ToArray(), s => Array.IndexOf(toys, Toys.Read(c.toy)), i => { c.toy = toys[i].ToString(); model.SaveSoon(); if (toys[i] != Plaything.none) Play(Act.play); Fill(); }, null, i => { if (toys[i] == Plaything.none) return None(); var p = (Image)Middle(null); balls.Add((p, toys[i])); return p; }, 3);     // it shows at once how that looks
         updates.Add(s => { if (wool == Model.Accent) return; wool = Model.Accent; foreach (var (p, k) in balls) Soon(forTiles, p, () => Source(Toys.Picture(k, 100))); }); Note(L("toy.note"));       // the yarn has the character's colour
-        Head(L("cursor.pointer")); Check(L("cursor.hideArrow"), () => c.hidePointer, v => { c.hidePointer = v; dot.IsEnabled = v; model.SaveSoon(); });
-        dot = Check(L("cursor.dot"), () => c.showDot, v => { c.showDot = v; model.SaveSoon(); }); dot.IsEnabled = c.hidePointer;
         Head(L("cursor.manners")); Check(L("cursor.typing"), () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); }); Check(L("cursor.fullScreen"), () => c.hideFull, v => { c.hideFull = v; model.SaveSoon(); }); Check(L("cursor.naps"), () => c.naps, v => { c.naps = v; model.SaveSoon(); });
         Head(L("cursor.powers")); var much = new ComboBox { ItemsSource = Enum.GetNames(typeof(PowerLevel)).Select(n => L("level." + n)).ToArray() }; much.SelectionChanged += (o, e) => { if (!filling && much.SelectedIndex >= 0) { c.powers = (PowerLevel)much.SelectedIndex; model.SaveSoon(); } };
         updates.Add(s => much.SelectedIndex = (int)c.powers); Row(L("cursor.strength"), much); Note(L("cursor.powersNote"));

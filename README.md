@@ -31,17 +31,17 @@ The app asks for no permissions and never goes online. On a Mac, to turn the cat
 
 ![Every reaction](docs/reactions.png)
 
-Clicks, scrolling, purring and dizzy falls have soft sound effects, and each animal has its own voice. Turn them on or off in the app's icon menu, or set the volume in the **Cursor** tab.
+Clicks, scrolling, purring and dizzy falls have soft sound effects, and each animal has its own voice. Turn them on or off in the app's icon menu, or set the volume in the **Cursor** tab (on Windows, **On screen**).
 
 It also has a ball of yarn you can throw around the screen (in the same menu).
 
-On Windows, the cat hides while a game, video or slide show fills the screen. You can turn that off in the **Cursor** tab.
+On Windows, the cat hides while a game, video or slide show fills the screen. You can turn that off in the **On screen** tab.
 
 ## Toys
 
 ![Batting yarn, stalking a wind-up mouse, swatting a feather, hugging a plush fish](docs/toys.png)
 
-Leave the mouse alone for a few seconds and your cat starts to play. Pick its toy in the **Cursor** tab: a ball of yarn, a wind-up mouse, a feather, a plush fish, a surprise, or nothing.
+Leave the mouse alone for a few seconds and your cat starts to play. Pick its toy in the **Cursor** tab (on Windows, **On screen**): a ball of yarn, a wind-up mouse, a feather, a plush fish, a surprise, or nothing.
 
 ![Heading a football, chasing a laser dot, a butterfly on the nose, popping bubbles, chewing a bone](docs/toys-windows.png)
 
@@ -55,7 +55,17 @@ And seven that are as solid as the animals themselves: a drone to catch, a slime
 
 ![Bicycle, robot vacuum, hoverboard, go-kart, flying broom, magic carpet, little cloud, rocket, paper plane, shopping cart, blink, portal, afterimages, rainbow trail, petals](docs/rides.png)
 
-Your cat doesn't have to run after the mouse. In the **Cursor** tab you can give it a bicycle, a robot vacuum, a hoverboard, a go-kart, a flying broom, a magic carpet, a little cloud, a rocket, a paper plane or a shopping cart. It gets on for longer ways and puts it away when it arrives. Or let it blink from place to place, jump through a portal, or leave afterimages, a rainbow or petals behind. **Surprise me** takes another one every time.
+Your cat doesn't have to run after the mouse. In the **On screen** tab you can give it a bicycle, a robot vacuum, a hoverboard, a go-kart, a flying broom, a magic carpet, a little cloud, a rocket, a paper plane or a shopping cart. It gets on for longer ways and puts it away when it arrives. Or let it blink from place to place, jump through a portal, or leave afterimages, a rainbow or petals behind. **Surprise me** takes another one every time.
+
+## Your pointer (Windows only for now)
+
+![Twenty pointers: dot, arrow, neon, 8-bit, crosshair, target lock, throwing star, katana, magic wand, shooting star, Cupid's arrow, lightning, flame, crystal, rocket, planet, portal, cat's paw, fish and mouse](docs/pointers.png)
+
+The pointer itself can be one of twenty, from a plain dot to a cat's paw, a fish or a mouse to chase. Most of them move. In the **Cursor** tab you can change the size, three colours, the outline, the glow, the shadow, the angle and the speed, or let it take the colours of your character. Every pointer keeps its own changes.
+
+![Six of the pointers over a link, busy, starting an app, dragging, moving, resizing, over text, picking precisely, not allowed and helping](docs/pointer-states.png)
+
+It fits every situation: links, waiting, an app that is starting, dragging, moving and resizing, text, precise picking, things that aren't allowed, and help. Each of them can also stay Windows' own. Programs that draw pointers of their own, such as the hand in some drawing apps, keep them.
 
 ## 12 characters
 
@@ -95,7 +105,7 @@ Everybody can wear something on the head and something on the body at the same t
 
 ![Voltpaw, Emberfox, Frostbun, Bouldor, Duskclaw and Novahound](docs/heroes.png)
 
-Move fast or click to see their powers: lightning, fire, ice, earthquakes, shadow smoke and stars. They're at the end of the **Styles** row. You can also give a cape, a hero suit or a power to your own characters. On Windows, the **Cursor** tab can make the powers lighter or turn them off. They are lighter by themselves over Remote Desktop.
+Move fast or click to see their powers: lightning, fire, ice, earthquakes, shadow smoke and stars. They're at the end of the **Styles** row. You can also give a cape, a hero suit or a power to your own characters. On Windows, the **On screen** tab can make the powers lighter or turn them off. They are lighter by themselves over Remote Desktop.
 
 [Watch them in action](https://www.youtube.com/shorts/15-0VEQwVsY)
 
@@ -135,7 +145,7 @@ On Windows, they are a display case: the lights take the colour of whoever stand
 | `Play.swift` | The two designs of the settings, and the Mac menu |
 | `Lang.swift` | Languages, with one file each in `Languages/` |
 
-The Windows version is in `windows/` (C#, no extra packages). `Creatures.cs` has the birds and dragons; `Wardrobe.cs`, `Tech.cs`, `Tales.cs` and `Fun.cs` the hats and clothes, `Costumes.cs` the outfits made of them; `Gear.cs` the solid toys, `Rides.cs` and `Travel.cs` the ways to get around; `cat.hlsl` draws it all. `--wardrobetest <folder> hat=samurai+wear=kimono coat=lava ride=rocket` makes pictures of anything on every animal. `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
+The Windows version is in `windows/` (C#, no extra packages). `Creatures.cs` has the birds and dragons; `Wardrobe.cs`, `Tech.cs`, `Tales.cs` and `Fun.cs` the hats and clothes, `Costumes.cs` the outfits made of them; `Gear.cs` the solid toys, `Rides.cs` and `Travel.cs` the ways to get around; `Pointers.cs` and `PointerArt.cs` the pointers; `cat.hlsl` draws it all. `--wardrobetest <folder> hat=samurai+wear=kimono coat=lava ride=rocket` makes pictures of anything on every animal. `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
 
 On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
 

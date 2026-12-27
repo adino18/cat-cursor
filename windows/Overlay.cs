@@ -83,7 +83,7 @@ sealed class Overlay
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
-            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, remote = false, deaf = false; uint lastInput = 0; string pointer = "";
+            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, remote = false, deaf = false; uint lastInput = 0; string pointer = ""; var art = new PointerMaker(); P2? held = null; bool drag = false;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!stop)
             {
@@ -126,9 +126,12 @@ sealed class Overlay
                 if (script == null && !away && follower.cue is Act cue) model.Sound(cue);
                 if (follower.idle < 0.05 || !here || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
-                // The arrow becomes the dot. Asked again now and then, because Windows reloads its pointers when the theme changes.
-                string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing ? "dot" : "none") + S;
-                if (want != pointer || raise > 2) { if (want == "own") SystemPointer.Restore(); else SystemPointer.Replace(want.StartsWith("dot"), S); pointer = want; }
+                // The arrow becomes the chosen pointer. Looked at again now and then, because Windows reloads its pointers when the theme changes.
+                bool own = script != null || !model.set.hidePointer || away, none = !model.set.showDot || typing; if (!own && model.set.showDot && slow == 0) art.Want(model.set, model.Current, S);
+                if (!m.left) { held = null; drag = false; } else if (held is P2 h0) drag |= M.hypot(m.p.x - h0.x, m.p.y - h0.y) > 7; else held = m.p;
+                var made = art.Ready; string want = own ? "own" : none ? "none" : made == null ? pointer : made.key + (drag && made[PointerState.drag] != null ? " drag" : "");
+                if (want != pointer || raise > 2 && !own && pointer != "" && !SystemPointer.Ours) { if (own) SystemPointer.Restore(); else if (none || made != null) SystemPointer.Replace(none ? null : made, drag && made?[PointerState.drag] != null); pointer = want; }
+                else if (!own && !none && made != null) SystemPointer.More(made);
                 if (raise > 2) raise = 0;
 
                 fade += ((typing || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));

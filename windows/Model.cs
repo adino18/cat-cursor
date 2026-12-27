@@ -29,6 +29,24 @@ sealed class Settings
     public string ride = "none";
     public double size = 72, distance = 0, opacity = 1, soundVolume = 0.5;
     public PowerLevel powers = PowerLevel.auto;
+
+    // The pointer. hidePointer = false leaves Windows' own arrow, showDot = false shows none at all, otherwise it is the design in `pointer`.
+    public string pointer = "dot";
+    public double pointerSize = 1, pointerOpacity = 1;
+    public bool pointerMatch;
+    /// The states that keep the pointer of Windows, see Pointers.Groups.
+    public List<string> pointerPlain = new List<string>();
+    /// What was changed about each design. The cat's thread reads this, so it is replaced, never changed in place.
+    public Dictionary<string, PointerLook> pointers = new Dictionary<string, PointerLook>();
+    public PointerLook LookOf(string id) { PointerLook l = null; pointers?.TryGetValue(id ?? "", out l); return l ?? new PointerLook(); }
+    public void Look(string id, Action<PointerLook> change) { var l = LookOf(id).Copy(); change(l); pointers = new Dictionary<string, PointerLook>(pointers) { [id] = l }; }
+    public void Forget(string id) { var d = new Dictionary<string, PointerLook>(pointers); d.Remove(id); pointers = d; }
+    public void Check()
+    {
+        double In(double v, double lo, double hi, double own) => double.IsNaN(v) ? own : Math.Max(lo, Math.Min(hi, v)); pointer = Pointers.Find(pointer).id; pointerSize = In(pointerSize, 0.6, 2.5, 1); pointerOpacity = In(pointerOpacity, 0.3, 1, 1);
+        pointerPlain = (pointerPlain ?? new List<string>()).Where(x => Pointers.Groups.Any(g => g.id == x)).Distinct().ToList();
+        pointers = (pointers ?? new Dictionary<string, PointerLook>()).Where(x => x.Value != null && Pointers.Find(x.Key).id == x.Key).ToDictionary(x => x.Key, x => x.Value.Checked());
+    }
 }
 
 sealed class Model
@@ -50,6 +68,7 @@ sealed class Model
         try { if (File.Exists(s)) set = js.Deserialize<Settings>(File.ReadAllText(s)) ?? set; } catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is IOException) { }
         set.size = Math.Max(36, Math.Min(150, set.size)); set.distance = Math.Max(0, Math.Min(200, set.distance)); set.opacity = Math.Max(0.3, Math.Min(1, set.opacity)); set.soundVolume = Math.Max(0.05, Math.Min(1, set.soundVolume));
         if (!Enum.IsDefined(typeof(PowerLevel), set.powers)) set.powers = PowerLevel.auto;
+        set.Check();
         Lang.Use(set.language);
         try { if (File.Exists(l)) custom.AddRange(js.Deserialize<List<Dictionary<string, object>>>(File.ReadAllText(l)).Select(Style.FromJson)); }
         catch (Exception e) when (!(e is OutOfMemoryException)) { custom.Clear(); try { File.Copy(l, Path.Combine(Store.Folder, "styles-unreadable-" + DateTime.Now.ToString("yyyyMMddHHmmss") + ".json")); } catch (IOException) { } }
