@@ -457,8 +457,16 @@ float4 shade(float2 at) {
 #endif
     return c;
 }
-// Drawn in two rounds: everything once, then again only where the colour changes from one pixel to the next, because coat markings have hard edges.
-// Both could be one program, but with shade() in it twice it takes ten times as long to compile.
+// Coat markings have hard edges, so pixels where the colour changes are drawn from four samples.
+#ifdef PLAIN
+float4 fs(float4 pos : SV_Position) : SV_Target {
+    float4 c = shade(pos.xy); float3 e = fwidth(c.rgb);
+    if (max(e.x, max(e.y, e.z)) < .06) return c;
+    const float2 near[4] = { float2(-.125, -.375), float2(.375, -.125), float2(-.375, .125), float2(.125, .375) };
+    float4 all = 0; [loop] for (int i = 0; i < 4; i++) all += shade(pos.xy + near[i]); return all * .25;
+}
+#else
+// The large one would take ten times as long to compile with shade() in it twice. So it is drawn in two rounds: everything once, then again only the edges.
 Texture2D once : register(t0);
 float4 fs(float4 pos : SV_Position) : SV_Target { return shade(pos.xy); }
 float4 edges(float4 pos : SV_Position) : SV_Target {
@@ -467,3 +475,4 @@ float4 edges(float4 pos : SV_Position) : SV_Target {
     const float2 near[4] = { float2(-.125, -.375), float2(.375, -.125), float2(-.375, .125), float2(.125, .375) };
     float4 all = 0; [loop] for (int i = 0; i < 4; i++) all += shade(pos.xy + near[i]); return all * .25;
 }
+#endif

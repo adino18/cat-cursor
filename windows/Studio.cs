@@ -30,7 +30,7 @@ sealed class Studio : Window
     readonly ScrollViewer shelf = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false }, panel = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(0, 8, 4, 0) };
     readonly CheckBox power = new CheckBox { VerticalAlignment = VerticalAlignment.Center }; readonly Button bone, delete, bubble; readonly List<Button> sections = new List<Button>(); readonly TranslateTransform slide = new TranslateTransform(); readonly StackPanel bottom = new StackPanel(); readonly Rows wrap = new Rows { Margin = new Thickness(20, 0, 20, 10), VerticalAlignment = VerticalAlignment.Bottom };
     readonly Dictionary<Act, Button> moves = new Dictionary<Act, Button>(); readonly List<(string id, Button button)> tiles = new List<(string, Button)>(); readonly Dictionary<string, string> dressed = new Dictionary<string, string>(); readonly Picker picker = new Picker();
-    WriteableBitmap frame; Surface canvas; readonly Powers powers = new Powers(); readonly Travel travel = new Travel(); readonly Hop leap = new Hop(); double hopAt; readonly List<Spark> none = new List<Spark>(); Surface echo; Act? cue; TimeSpan last; string shown = "", listed = "", form = "", standing = "";
+    WriteableBitmap frame; Surface canvas; readonly Powers powers = new Powers(); readonly Travel travel = new Travel(); readonly Hop leap = new Hop(); double hopAt; readonly List<Spark> none = new List<Spark>(); Surface echo; Act? cue; TimeSpan last, rest; double slow, coarse = 1; string shown = "", listed = "", form = "", standing = "";
     static readonly (string icon, string text)[] Sections = { ("who", "edit.character"), ("sets", "edit.sets"), ("coat", "edit.coat"), ("face", "edit.face"), ("shape", "edit.shape"), ("extras", "edit.extras"), ("sticker", "edit.sticker"), ("cursor", "tab.cursor") }; new const int Cursor = 7; public static int Tabs => Sections.Length;
     Genre rack;     // which hats and clothes are shown
     readonly Popup talk = new Popup { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Bottom, HorizontalOffset = -190, VerticalOffset = -12, PopupAnimation = Theme.Still ? PopupAnimation.None : PopupAnimation.Fade }; DateTime hushed;
@@ -84,7 +84,7 @@ sealed class Studio : Window
         Grid.SetColumnSpan(back.View, 2); Grid.SetRowSpan(back.View, 2); Grid.SetColumn(card, 1); Grid.SetRow(shelf, 1); Grid.SetColumnSpan(shelf, 2); foreach (UIElement x in new UIElement[] { back.View, view, card, shelf, picker, talk }) all.Children.Add(x); Content = all;
         Play(Act.idle); Light(Mood.Of(model.Current), false); Tab(tab); Speak();
         model.Changed += Refresh; model.Toggled += Refresh; model.Spoke += Speak; CompositionTarget.Rendering += Tick; SourceInitialized += (o, e) => Caption();
-        Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; later?.Stop(); talk.IsOpen = picker.IsOpen = false; canvas?.Dispose(); echo?.Dispose(); glow.Dispose(); model.Save(); };
+        Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; later?.Stop(); forTiles.Clear(); forShelf.Clear(); talk.IsOpen = picker.IsOpen = false; canvas?.Dispose(); echo?.Dispose(); glow.Dispose(); model.Save(); };
     }
 
     Button Make(string key, string look, Action a, bool stays = true) { var b = new Button { Content = L(key), Style = (System.Windows.Style)Theme.Styles[look] }; if (stays) texts.Add(() => b.Content = L(key)); b.Click += (o, e) => a(); return b; }
@@ -128,8 +128,11 @@ sealed class Studio : Window
     protected override void OnDpiChanged(DpiScale a, DpiScale b) { base.OnDpiChanged(a, b); placed = false; }
     void Tick(object o, EventArgs e)
     {
-        var t = ((RenderingEventArgs)e).RenderingTime; if (t == last || WindowState == WindowState.Minimized) return;
-        float dt = last == TimeSpan.Zero ? 1 / 60f : M.clamp((float)(t - last).TotalSeconds, 0.001f, 0.05f); last = t; Draw(dt);
+        var t = ((RenderingEventArgs)e).RenderingTime; if (t == last || t < rest || WindowState == WindowState.Minimized) return;
+        float dt = last == TimeSpan.Zero ? 1 / 60f : M.clamp((float)(t - last).TotalSeconds, 0.001f, 0.05f); last = t;
+        // Without a graphics card one frame can take 50 ms. Then as much time is left for clicks and for the small pictures.
+        var w = System.Diagnostics.Stopwatch.StartNew(); Draw(dt); double took = w.Elapsed.TotalSeconds; rest = t + TimeSpan.FromSeconds(took > 0.004 ? 2.2 * took : 0);
+        slow += (took - slow) * 0.15; if (slow > 0.02) coarse = 0.6;       // and the character is drawn with fewer pixels from then on
     }
     void Draw(float dt)
     {
@@ -139,11 +142,11 @@ sealed class Studio : Window
         var way = Rides.Read(model.set.ride); if (way == Ride.any) way = anim.ride; if (anim.ride != way && anim.rideShow == 0) anim.ride = way; anim.riding = act == Act.run && anim.ride == way && way.Vehicle(); anim.speed = act == Act.run ? 300 : 0;
         if (act == Act.run && anim.ride.Jumps()) { hopAt += dt; if (!leap.Busy && hopAt > 1.5) { hopAt = 0; leap.ride = anim.ride; leap.t = 0; } } leap.Step(dt); anim.warp = leap.Warp;
         anim.gait = act == Act.run ? 2.7f : 1.5f; anim.step(dt); if (act.Duration() != null && anim.finished) Play(Act.idle);
-        double z = u * dpi; int w = (int)(Rig.CanvasW * z), h = (int)(Rig.CanvasH * z);
+        double z = u * dpi * (sharp == 1 ? coarse : 1); int w = (int)(Rig.CanvasW * z), h = (int)(Rig.CanvasH * z);
         if (canvas == null || canvas.w != w || canvas.h != h) { canvas?.Dispose(); canvas = new Surface(w, h); frame = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null); stage.Source = frame; }
         Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones); if (act == Act.run && anim.ride == Ride.ghosts) Echo(z);
         Native.GdiFlush(); frame.WritePixels(new Int32Rect(0, 0, w, h), canvas.bits, w * h * 4, w * 4);
-        if (hop.ScaleX != 1 != smooth) { smooth = !smooth; RenderOptions.SetBitmapScalingMode(stage, smooth ? BitmapScalingMode.LowQuality : BitmapScalingMode.NearestNeighbor); }
+        if ((hop.ScaleX != 1 || coarse < 1) != smooth) { smooth = !smooth; RenderOptions.SetBitmapScalingMode(stage, smooth ? BitmapScalingMode.LowQuality : BitmapScalingMode.NearestNeighbor); }
         table.Set(feet, u, anim.heading, now); Glow(dt);
     }
     /// The hero's power, behind the character and across the whole stage. The preview runs on the spot, so its trail is carried backwards instead.
@@ -180,6 +183,14 @@ sealed class Studio : Window
         }
     }
     public static System.Drawing.Bitmap ThumbPicture(Style s, int px) => Still.Image(s, heading: -2.2f, scale: px / Still.ThumbArea(s).Width + 0.0001f, crop: Still.ThumbArea(s));
+    /// Small pictures are made one after another between other things, so the window answers at once, also on a computer without a graphics card. Those of the open tab go first.
+    readonly Queue<(Image to, Func<BitmapSource> make)> forTiles = new Queue<(Image, Func<BitmapSource>)>(), forShelf = new Queue<(Image, Func<BitmapSource>)>(); bool drawing;
+    void Soon(Queue<(Image to, Func<BitmapSource> make)> list, Image to, Func<BitmapSource> make) { list.Enqueue((to, make)); if (drawing) return; drawing = true; Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(Make)); }
+    void Make()
+    {
+        var w = System.Diagnostics.Stopwatch.StartNew(); while (forTiles.Count + forShelf.Count > 0 && w.ElapsedMilliseconds < 10) { var (to, make) = (forTiles.Count > 0 ? forTiles : forShelf).Dequeue(); to.Source = make(); }
+        drawing = forTiles.Count + forShelf.Count > 0; if (drawing) Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(Make));
+    }
     static BitmapSource Thumb(Style s)
     {
         if (thumbs.TryGetValue(s.Key, out var hit)) return hit;
@@ -188,9 +199,10 @@ sealed class Studio : Window
     }
     static readonly Dictionary<string, BitmapSource> minis = new Dictionary<string, BitmapSource>();
     /// `close` is for hats and clothes: it sits and faces you, without its tail, so they can be told apart.
+    static string MiniKey(Style s, bool close) => (close ? "close " : "") + s.Key;
     static BitmapSource Mini(Style s, bool close = false)
     {
-        string key = (close ? "close " : "") + s.Key; if (minis.TryGetValue(key, out var hit)) return hit; if (minis.Count > 200) minis.Clear();
+        string key = MiniKey(s, close); if (minis.TryGetValue(key, out var hit)) return hit; if (minis.Count > 300) minis.Clear();
         return minis[key] = Source(close && s.animal != Animal.picture ? Still.Image(s, Act.sit, 0.8f, -1.95f, 1, Still.CloseArea(s), 0, tweak: p => { p.eyeOpen = 1; p.earBack = 0; return p; }) : ThumbPicture(s, 104));
     }
 
@@ -234,7 +246,7 @@ sealed class Studio : Window
     {
         dressed[x.id] = x.Key; var m = Mood.Of(x); var fill = new LinearGradientBrush(m[Mood.Part.raised], m[Mood.Part.panel], 90); fill.Freeze();
         var pool = new System.Windows.Shapes.Ellipse { Width = 84, Height = 58, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 2), Fill = new RadialGradientBrush(Color.FromArgb(150, m[Mood.Part.glow].R, m[Mood.Part.glow].G, m[Mood.Part.glow].B), Color.FromArgb(0, m[Mood.Part.glow].R, m[Mood.Part.glow].G, m[Mood.Part.glow].B)) }; pool.Fill.Freeze();
-        var pic = new Grid { Height = 82 }; pic.Children.Add(pool); pic.Children.Add(new Image { Source = Thumb(x), Width = 80, Height = 80 });
+        var pic = new Grid { Height = 82 }; pic.Children.Add(pool); var face = new Image { Width = 80, Height = 80 }; pic.Children.Add(face); if (thumbs.TryGetValue(x.Key, out var ready)) face.Source = ready; else Soon(forShelf, face, () => Thumb(x));
         var c = new StackPanel { Width = 96, Margin = new Thickness(0, 6, 0, 9) }; c.Children.Add(pic); c.Children.Add(new TextBlock { Text = x.Title, FontSize = 12.5, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(6, 3, 6, 0) });
         b.Content = c; b.Background = fill; AutomationProperties.SetName(b, x.Title);
     }
@@ -256,13 +268,14 @@ sealed class Studio : Window
         var s = model.Current; for (int i = 1; i < Cursor; i++) { sections[i].IsEnabled = s.animal != Animal.picture || i == 6; } if (!sections[tab].IsEnabled) { Tab(0); return; }
         foreach (var p in sections) ((FrameworkElement)p.Content).InvalidateVisual();
         string need = tab == Cursor ? "cursor" : $"{tab} {s.animal} {s.pattern == Pattern.solid} {Skin.Special(s.pattern)} {rack} {Skin.Suit(s.pattern)} {s.accessory == Accessory.none} {s.hat == Hat.none} {s.hero == Power.none}"; bool built = need != form;
-        if (built) { form = need; side.Children.Clear(); updates.Clear(); pictures.Clear(); if (tab == Cursor) CursorForm(); else StyleForm(s, tab); }
+        if (built) { form = need; forTiles.Clear(); side.Children.Clear(); updates.Clear(); pictures.Clear(); if (tab == Cursor) CursorForm(); else StyleForm(s, tab); }
         filling = true; foreach (var u in updates) u(s); filling = false;
         // The pictures of the choices show the character itself. While something is being dragged they wait a moment.
-        if (pictures.Count == 0) return; if (built) { foreach (var p in pictures) p(s); return; }
-        if (later == null) { later = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.14) }; later.Tick += (o, e) => { later.Stop(); foreach (var p in pictures) p(model.Current); }; }
+        if (pictures.Count == 0) return; if (built) { Shots(s); return; }
+        if (later == null) { later = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.14) }; later.Tick += (o, e) => { later.Stop(); Shots(model.Current); }; }
         later.Stop(); later.Start();
     }
+    void Shots(Style s) { forTiles.Clear(); foreach (var p in pictures) p(s); }
     void Head(string t) => side.Children.Add(new TextBlock { Text = t, FontSize = 14.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, side.Children.Count == 0 ? 8 : 20, 0, 8) });
     TextBlock Note(string t) { var b = new TextBlock { Text = t, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6), LineHeight = 18 }; b.SetResourceReference(TextBlock.ForegroundProperty, "soft"); side.Children.Add(b); return b; }
     void Row(string t, FrameworkElement e, double label = 116)
@@ -286,7 +299,7 @@ sealed class Studio : Window
             var b = new Button { Content = c, Style = (System.Windows.Style)Theme.Styles["choice"], Margin = new Thickness(0, 0, 6, 6) }; AutomationProperties.SetName(b, t + ": " + names[n]); b.Click += (o, e) => put(n); grid.Children.Add(b); all.Add((b, im));
         }
         updates.Add(s => { int on = get(s); for (int i = 0; i < all.Count; i++) { all[i].b.Tag = i == on ? "on" : null; AutomationProperties.SetItemStatus(all[i].b, i == on ? L("state.on") : ""); } });
-        if (look != null) pictures.Add(s => { for (int i = 0; i < all.Count; i++) { var c = s.Copy(); look(c, i); c.id = c.name = ""; all[i].i.Source = Mini(c, close); } });
+        if (look != null) pictures.Add(s => { for (int i = 0; i < all.Count; i++) { var c = s.Copy(); look(c, i); c.id = c.name = ""; var to = all[i].i; if (minis.TryGetValue(MiniKey(c, close), out var ready)) to.Source = ready; else Soon(forTiles, to, () => Mini(c, close)); } });
         side.Children.Add(grid);
     }
     void Slide(string t, double lo, double hi, Func<Style, double> get, Action<Style, double> put)
@@ -392,10 +405,10 @@ sealed class Studio : Window
         // How it gets around: every tile shows the character itself doing it.
         Head(L("ride.title")); var ways = (Ride[])Enum.GetValues(typeof(Ride)); var shots = new List<(Image, Ride)>(); string rider = "";
         Choose(L("ride.title"), ways.Select(r => L("ride." + r)).ToArray(), s => Array.IndexOf(ways, Rides.Read(c.ride)), i => { c.ride = ways[i].ToString(); model.SaveSoon(); Play(Act.run); Fill(); }, null, i => { if (ways[i] == Ride.none) return None(); var p = (Image)Middle(null); p.Width = p.Height = 74; p.Margin = new Thickness(0); shots.Add((p, ways[i])); return p; }, 3);
-        updates.Add(s => { if (rider == s.Key) return; rider = s.Key; foreach (var (p, r) in shots) p.Source = Source(r == Ride.any ? Rides.Mix(s, 148) : Rides.Picture(r, s, 148)); }); Note(L("ride.note"));
+        updates.Add(s => { if (rider == s.Key) return; rider = s.Key; foreach (var (p, r) in shots) Soon(forTiles, p, () => Source(r == Ride.any ? Rides.Mix(s, 148) : Rides.Picture(r, s, 148))); }); Note(L("ride.note"));
         Head(L("toy.title")); var toys = (Plaything[])Enum.GetValues(typeof(Plaything)); var balls = new List<(Image, Plaything)>(); string wool = "";
         Choose(L("toy.title"), toys.Select(k => L("toy." + k)).ToArray(), s => Array.IndexOf(toys, Toys.Read(c.toy)), i => { c.toy = toys[i].ToString(); model.SaveSoon(); if (toys[i] != Plaything.none) Play(Act.play); Fill(); }, null, i => { if (toys[i] == Plaything.none) return None(); var p = (Image)Middle(null); balls.Add((p, toys[i])); return p; }, 3);     // it shows at once how that looks
-        updates.Add(s => { if (wool == Model.Accent) return; wool = Model.Accent; foreach (var (p, k) in balls) p.Source = Source(Toys.Picture(k, 100)); }); Note(L("toy.note"));       // the yarn has the character's colour
+        updates.Add(s => { if (wool == Model.Accent) return; wool = Model.Accent; foreach (var (p, k) in balls) Soon(forTiles, p, () => Source(Toys.Picture(k, 100))); }); Note(L("toy.note"));       // the yarn has the character's colour
         Head(L("cursor.pointer")); Check(L("cursor.hideArrow"), () => c.hidePointer, v => { c.hidePointer = v; dot.IsEnabled = v; model.SaveSoon(); });
         dot = Check(L("cursor.dot"), () => c.showDot, v => { c.showDot = v; model.SaveSoon(); }); dot.IsEnabled = c.hidePointer;
         Head(L("cursor.manners")); Check(L("cursor.typing"), () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); }); Check(L("cursor.fullScreen"), () => c.hideFull, v => { c.hideFull = v; model.SaveSoon(); }); Check(L("cursor.naps"), () => c.naps, v => { c.naps = v; model.SaveSoon(); });

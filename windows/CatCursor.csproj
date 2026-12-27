@@ -35,7 +35,6 @@
     <Shader Include="cat-fs" File="cat.hlsl" Entry="fs" Profile="ps_4_0" />
     <Shader Include="cat-edges" File="cat.hlsl" Entry="edges" Profile="ps_4_0" />
     <Shader Include="plain-fs" File="cat.hlsl" Entry="fs" Profile="ps_4_0" Define="PLAIN" />
-    <Shader Include="plain-edges" File="cat.hlsl" Entry="edges" Profile="ps_4_0" Define="PLAIN" />
     <Shader Include="sparks-vs" File="sparks.hlsl" Entry="vs" Profile="vs_4_0" />
     <Shader Include="sparks-fs" File="sparks.hlsl" Entry="fs" Profile="ps_4_0" />
   </ItemGroup>
