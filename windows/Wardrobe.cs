@@ -5,10 +5,10 @@ using static M;
 sealed partial class Rig
 {
     /// The solid between two circles on one axis: a brim, a lampshade, a skirt. Balls and cones can't do that. `edge` rounds the rim.
-    void Disc(V3 a, float ra, V3 b, float rb, Part part, float edge = 0.7f, float t0 = 0, float t1 = 1)
+    void Disc(V3 a, float ra, V3 b, float rb, Part part, float edge = 0.7f, float t0 = 0, float t1 = 1, float ink = 0)
     {
         V3 wa = World(a), wb = World(b); V2 ga = Ground(wa), gb = Ground(wb);
-        o.prims.Add(new Prim { a = new V4(Proj(wa), ra), b = new V4(Proj(wb), rb), sh = new V4(ga.x, ga.y, gb.x, gb.y), up = new V4(ViewDir((b - a).Unit), -edge), info = new V4((float)part, t0, t1, 0) });
+        o.prims.Add(new Prim { a = new V4(Proj(wa), ra), b = new V4(Proj(wb), rb), sh = new V4(ga.x, ga.y, gb.x, gb.y), up = new V4(ViewDir((b - a).Unit), -edge), info = new V4((float)part, t0, t1, ink) });
     }
 
     // ---- the wild ones
@@ -87,17 +87,21 @@ sealed partial class Rig
                 for (int i = 1; i <= 8; i++) { float a = i / 8f * PI; V3 q = H(3, 20.5f * cos(a), 3 + 19.5f * sin(a)); Add(top, 2.3f * hs, q, 2.3f * hs, Part.hat, 0); top = q; }
                 foreach (float y in Sides) { Disc(H(2, y * 16, 0.5f), 9.2f * hs, H(2, y * 19.5f, 0.5f), 8.8f * hs, Part.trim, 0.9f); Disc(H(2, y * 19.5f, 0.5f), 7.8f * hs, H(2, y * 23, 0.5f), 6.4f * hs, Part.hat, 1.1f); }
                 break;
+            default: if (s.hat >= Hat.shark) FunHat(s, wind); else if (s.hat >= Hat.ribbon) TalesHat(s, wind); else if (s.hat >= Hat.visor) TechHat(s, wind); break;
         }
     }
 
     // ---- clothes
 
     /// A soft ring around the neck.
-    void Ring(V3 c, V3 forward, float r, float thick, Part part, float k = 0)
+    void Ring(V3 c, V3 forward, float r, float thick, Part part, float k = 0, float ink = 0)
     {
         var prev = c + forward * (r * 0.9f);
-        for (int i = 1; i <= 10; i++) { float a = i / 10f * 2 * PI; var q = c + (forward * (cos(a) * 0.9f) + new V3(0, 1, 0) * sin(a)) * r; Add(prev, thick, q, thick, part, k); prev = q; }
+        for (int i = 1; i <= 10; i++) { float a = i / 10f * 2 * PI; var q = c + (forward * (cos(a) * 0.9f) + new V3(0, 1, 0) * sin(a)) * r; Add(prev, thick, q, thick, part, k, side: ink); prev = q; }
     }
+
+    /// Where clothes go: along the body and up from the back, how thick it is at the hip and at the chest, the neck and how wide a collar there has to be.
+    struct Dress { public V3 axis, dorsal, neck, front; public float hip, chest, collar, wind; public Func<float, V3> Neck; }
 
     void Clothes(Style s, V3 axis, V3 dorsal, float hr, float cr, float wind)
     {
@@ -135,6 +139,10 @@ sealed partial class Rig
                 Disc(waist, hr * 0.96f, hem - axis * 1.8f, hr + wideness + 0.4f, Part.white, 0.8f); Disc(waist + axis * 0.8f, hr, hem, hr + wideness, Part.acc, 0.8f);
                 break;
             }
+            default:
+                var d = new Dress { axis = axis, dorsal = dorsal, neck = f, front = fw, hip = hr, chest = cr, collar = r, wind = wind, Neck = Neck };
+                if (s.accessory >= Accessory.shark) FunClothes(s, d); else if (s.accessory >= Accessory.sailor) TalesClothes(s, d); else if (s.accessory >= Accessory.neon) TechClothes(s, d);
+                break;
         }
     }
 }

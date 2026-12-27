@@ -56,7 +56,7 @@ sealed class Mood
     public static Color Key(Skin s)
     {
         if (s.animal == Animal.picture) return Picture(s);
-        if (s.hero != Power.none && s.pattern >= Pattern.suit) return Chroma(Of(s.fur2)) > 0.3 ? Of(s.fur2) : Of(s.accent);       // the suit, or the power when the suit is dark
+        if (s.hero != Power.none && Skin.Suit(s.pattern)) return Chroma(Of(s.fur2)) > 0.3 ? Of(s.fur2) : Of(s.accent);       // the suit, or the power when the suit is dark
         var all = new List<(Color c, double weight)> { (Of(s.fur), 1), (Of(s.fur2), s.pattern == Pattern.solid && !Skin.Marked(s.animal) ? 0 : 0.95), (Of(s.eye), Skin.Marked(s.animal) ? 0 : 0.61), (Of(s.accessoryColor), s.accessory == Accessory.none || Skin.Marked(s.animal) ? 0 : 1.1) };       // nobody thinks of red for a penguin with a red bow
         var best = all.OrderByDescending(x => Chroma(x.c) * x.weight).First(); return Chroma(best.c) * best.weight > 0.28 ? best.c : Of(s.accent);
     }
@@ -211,13 +211,14 @@ static class Bits
     static Geometry Poly(params double[] p) => Shape(p[0], p[1], true, c => { for (int i = 2; i < p.Length; i += 2) c.LineTo(new Point(p[i], p[i + 1]), true, true); });
     static Geometry Bow(double ax, double ay, double bx, double by, double cx, double cy) => Shape(ax, ay, false, c => c.QuadraticBezierTo(new Point(bx, by), new Point(cx, cy), true, true));
 
-    /// `what`: coat, face, shape, extras, sticker or cursor.
+    /// `what`: sets, coat, face, shape, extras, sticker or cursor.
     public static void Draw(DrawingContext g, Size z, string what, Skin s)
     {
         g.PushTransform(new ScaleTransform(z.Width / 52, z.Height / 52)); Brush fur = B(s.fur), two = B(s.fur2); var rim = Line(B("FFFFFF", 0.38), 1.6);       // black fur has to show on a dark window
         void Oval(Brush b, Pen p, double x, double y, double rx, double ry) => g.DrawEllipse(b, p, new Point(x, y), rx, ry);
         switch (what)
         {
+            case "sets": { var k = B(s.accessory == Accessory.none ? s.accent : s.accessoryColor); var shirt = Poly(17, 10, 5, 18, 10, 28, 15, 25, 15, 43, 37, 43, 37, 25, 42, 28, 47, 18, 35, 10, 30, 14, 22, 14); g.DrawGeometry(k, Line(B("FFFFFF", 0.38), 6), shirt); g.DrawGeometry(k, Line(k, 3), shirt); var star = new double[20]; for (int i = 0; i < 10; i++) { double a = i * Math.PI / 5, r = i % 2 == 0 ? 8 : 3.6; star[2 * i] = 26 + r * Math.Sin(a); star[2 * i + 1] = 29 - r * Math.Cos(a); } g.DrawGeometry(Brushes.White, Line(Brushes.White, 1.5), Poly(star)); break; }
             case "coat": { var r = new Rect(7, 10, 38, 32); g.DrawRoundedRectangle(fur, rim, r, 13, 13); g.PushClip(new RectangleGeometry(r, 13, 13)); foreach (double x in new[] { 16.0, 26, 36 }) g.DrawGeometry(null, Line(two, 5), Bow(x + 3, 8, x - 4, 20, x + 1, 31)); g.Pop(); break; }
             case "face": Oval(B(s.eye), rim, 26, 26, 19, 19); Oval(B(s.pupil), null, 26, 26, 8.5, 14); Oval(Brushes.White, null, 31, 19, 3.6, 3.6); break;
             case "shape": foreach (double x in new[] { 14.5, 37.5 }) { var e = Poly(x - 9, 42, x, 12, x + 9, 42); g.DrawGeometry(null, Line(B("FFFFFF", 0.38), 6.6), e); g.DrawGeometry(fur, Line(fur, 4), e); g.DrawGeometry(B(s.inner), null, Poly(x - 4, 39, x, 22, x + 4, 39)); } break;
@@ -241,7 +242,7 @@ static class Bits
     public static unsafe BitmapSource Icon(Power p)
     {
         if (icons.TryGetValue(p, out var hit)) return hit;
-        var h = Skin.Builtins.First(x => x.hero == p && x.pattern >= Pattern.suit); V4 a = Skin.Vec(h.accent), b = Skin.Vec(h.accessoryColor); var l = new List<Spark>(); const int N = 112;
+        var h = Skin.Builtins.First(x => x.hero == p && Skin.Suit(x.pattern)); V4 a = Skin.Vec(h.accent), b = Skin.Vec(h.accessoryColor); var l = new List<Spark>(); const int N = 112;
         void Put(Glow g, double x, double y, double r, V4 c, double al = 1, double x2 = -1, double y2 = -1, double turn = 0) { c.w = (float)al; l.Add(new Spark { ab = new V4((float)x, (float)y, (float)(x2 < 0 ? x : x2), (float)(y2 < 0 ? y : y2)), color = c, shape = new V4((float)r, (float)r, (float)g, (float)turn) }); }
         switch (p)
         {

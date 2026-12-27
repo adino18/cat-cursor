@@ -15,7 +15,7 @@
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('cat.ico')">cat.ico</ApplicationIcon>
-    <Version>1.4.1</Version>
+    <Version>1.5.0</Version>
     <Product>Cat Cursor</Product>
     <AssemblyTitle>Cat Cursor</AssemblyTitle>
     <Company>brocketdesign</Company>
@@ -30,8 +30,12 @@
 
   <!-- The shaders are compiled here, with the compiler that is part of Windows, because doing it at every start took longer than everything else together. -->
   <ItemGroup>
+    <ShaderPart Include="coats.hlsl;tech.hlsl;tales.hlsl;fun.hlsl" />      <!-- parts of cat.hlsl -->
     <Shader Include="cat-vs" File="cat.hlsl" Entry="vs" Profile="vs_4_0" />
     <Shader Include="cat-fs" File="cat.hlsl" Entry="fs" Profile="ps_4_0" />
+    <Shader Include="cat-edges" File="cat.hlsl" Entry="edges" Profile="ps_4_0" />
+    <Shader Include="plain-fs" File="cat.hlsl" Entry="fs" Profile="ps_4_0" Define="PLAIN" />
+    <Shader Include="plain-edges" File="cat.hlsl" Entry="edges" Profile="ps_4_0" Define="PLAIN" />
     <Shader Include="sparks-vs" File="sparks.hlsl" Entry="vs" Profile="vs_4_0" />
     <Shader Include="sparks-fs" File="sparks.hlsl" Entry="fs" Profile="ps_4_0" />
   </ItemGroup>
@@ -43,19 +47,22 @@ using System.IO;
 using System.Runtime.InteropServices;
 public class CompileShader : Microsoft.Build.Utilities.Task
 {
-    public string Source { get; set; }
-    public string Entry { get; set; }
-    public string Profile { get; set; }
-    public string Output { get; set; }
+    public Microsoft.Build.Framework.ITaskItem[] Shaders { get; set; }
+    public string Folder { get; set; }
 
-    [DllImport("d3dcompiler_47.dll")] static extern int D3DCompile(byte[] src, IntPtr n, string name, IntPtr defines, IntPtr include, string entry, string target, uint f1, uint f2, out IntPtr code, out IntPtr errors);
+    [DllImport("d3dcompiler_47.dll")] static extern int D3DCompile(byte[] src, IntPtr n, string name, string[] defines, IntPtr include, string entry, string target, uint f1, uint f2, out IntPtr code, out IntPtr errors);
     [DllImport("d3dcompiler_47.dll", CharSet = CharSet.Unicode)] static extern int D3DWriteBlobToFile(IntPtr blob, string file, int overwrite);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr Get(IntPtr blob);
 
+    /// All at the same time: the big ones take many seconds each.
     public override bool Execute()
     {
+        bool ok = true; System.Threading.Tasks.Parallel.ForEach(Shaders, s => { if (!Make(s.GetMetadata("File"), s.GetMetadata("Entry"), s.GetMetadata("Profile"), s.GetMetadata("Define"), Path.Combine(Folder, s.ItemSpec + ".cso"))) ok = false; }); return ok;
+    }
+    bool Make(string Source, string Entry, string Profile, string Define, string Output)
+    {
         var src = File.ReadAllBytes(Source); IntPtr code, errors;
-        int hr = D3DCompile(src, (IntPtr)src.Length, Source, IntPtr.Zero, IntPtr.Zero, Entry, Profile, 1 << 15, 0, out code, out errors);
+        int hr = D3DCompile(src, (IntPtr)src.Length, Path.GetFullPath(Source), Define == "" ? null : new[] { Define, "1", null, null }, (IntPtr)1, Entry, Profile, 1 << 15, 0, out code, out errors);
         if (hr >= 0) hr = D3DWriteBlobToFile(code, Path.GetFullPath(Output), 1);
         if (hr < 0)
         {
@@ -71,9 +78,9 @@ public class CompileShader : Microsoft.Build.Utilities.Task
 ]]></Code>
     </Task>
   </UsingTask>
-  <Target Name="CompileShaders" Inputs="%(Shader.File);$(MSBuildProjectFullPath)" Outputs="$(IntermediateOutputPath)%(Shader.Identity).cso">
+  <Target Name="CompileShaders" Inputs="cat.hlsl;sparks.hlsl;@(ShaderPart);$(MSBuildProjectFullPath)" Outputs="@(Shader->'$(IntermediateOutputPath)%(Identity).cso')">
     <MakeDir Directories="$(IntermediateOutputPath)" />
-    <CompileShader Source="%(Shader.File)" Entry="%(Shader.Entry)" Profile="%(Shader.Profile)" Output="$(IntermediateOutputPath)%(Shader.Identity).cso" />
+    <CompileShader Shaders="@(Shader)" Folder="$(IntermediateOutputPath)" />
   </Target>
   <Target Name="EmbedShaders" DependsOnTargets="CompileShaders" BeforeTargets="AssignTargetPaths">
     <ItemGroup><EmbeddedResource Include="@(Shader->'$(IntermediateOutputPath)%(Identity).cso')" LogicalName="%(Shader.Identity)" WithCulture="false" /></ItemGroup>

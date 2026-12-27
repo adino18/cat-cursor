@@ -14,8 +14,9 @@ static class Still
     public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false)
     {
         bool pic = s.animal == Animal.picture;
-        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time, 1, a.wind);
-        if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
+        bool alone = pic && (a.toy.Solid() && a.toyShow > 0.02f || a.rideShow > 0.03f);
+        var f = alone ? Rig.Alone(a.kit, a.time, a.heading, s, a.pose) : Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time, 1, a.wind, a.kit);
+        if (pic && !alone) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
         if (!pic && !bones && !Effects.Active(a)) return;
         using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); Effects.Draw(g, a, f, s, bones && !pic); }
     }
@@ -34,7 +35,7 @@ static class Still
             }
             else
             {
-                var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow, a.wind);
+                var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow, a.wind, a.kit);
                 Renderer.Shared.Draw(f, to, scale, r.X, r.Y);
                 using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, h, scale, r.X, r.Y); Effects.Draw(g, a, f, s, bones); }
             }
@@ -43,7 +44,7 @@ static class Still
     }
 
     /// A crest, horns, a mane or a tall hat need more room around the head.
-    static bool Crowned(Style s) => s.animal == Animal.phoenix || Style.Drake(s.animal) || s.hat == Hat.leaf || s.hat == Hat.wizard || s.hat == Hat.crown;
+    static bool Crowned(Style s) => s.animal == Animal.phoenix || Style.Drake(s.animal) || Style.Fits[s.hat].tall;
     /// The part of the canvas that a small picture shows. Always square.
     public static RectangleF ThumbArea(Style s) => s.animal == Animal.picture ? new RectangleF(52, 40, 136, 136) : s.animal == Animal.loong ? new RectangleF(42, 36, 164, 164) : Crowned(s) ? new RectangleF(48, 36, 152, 152) : new RectangleF(52, 38, 142, 142);
 
@@ -92,7 +93,7 @@ static class Still
     /// Test sheet: every hero running, tapping and running in the dark. The same as the Mac app's --heroes.
     public static void Heroes(string path)
     {
-        var list = Array.FindAll(Style.Builtins, x => x.hero != Power.none); const int W = 520, H = 260; const double k = 0.9, dt = 1 / 60.0;
+        var list = Array.FindAll(Style.Builtins, x => x.hero != Power.none && x.costume == null); const int W = 520, H = 260; const double k = 0.9, dt = 1 / 60.0;
         using (var sheet = new Bitmap(W * 3, H * list.Length, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(sheet)) using (var dark = new SolidBrush(Style.Rgb("23252B"))) using (var glow = new Surface(W, H)) using (var cat = new Surface((int)(240 * k), (int)(220 * k)))
         {
             g.Clear(Style.Rgb("F4F4F2")); g.FillRectangle(dark, 2 * W, 0, W, sheet.Height);
@@ -114,7 +115,7 @@ static class Still
     /// Test sheet: every character with markings of its own, in all moves and from all sides.
     public static void Creatures(string path)
     {
-        var list = Array.FindAll(Style.Builtins, x => Style.Marked(x.animal)); const int cw = 240, ch = 220, cols = 8, rows = 4;
+        var list = Array.FindAll(Style.Builtins, x => Style.Marked(x.animal) && x.costume == null); const int cw = 240, ch = 220, cols = 8, rows = 4;
         var at = new Dictionary<Act, float> { { Act.idle, 0.6f }, { Act.walk, 0.2f }, { Act.run, 0.15f }, { Act.sit, 0.8f }, { Act.loading, 0.9f }, { Act.sleep, 1.6f }, { Act.wake, 0.3f }, { Act.fall, 1.4f }, { Act.purr, 0.2f }, { Act.stretch, 0.5f }, { Act.meow, 0.3f }, { Act.roll, 0.3f }, { Act.drag, 0.2f } };
         using (var sheet = new Bitmap(cw * cols, ch * rows * list.Length, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(sheet))
         {
@@ -217,9 +218,10 @@ static class Sticker
             case Act.meow: sy = 1 + Math.Sin(Math.Min(1, t) * Math.PI) * 0.14; sx = 2 - sy; break;
             case Act.stretch: case Act.wake: sx = 1 + Math.Sin(Math.Min(1, t) * Math.PI) * 0.22; sy = 2 - sx; break;
             case Act.loading: rot = Math.Sin(T * 3) * 0.15; break;
-            case Act.play: rot = left * 0.08 + Math.Sin(T * 8) * 0.1; y = Math.Abs(Math.Sin(T * 4)) * 7; sy = 1 + Math.Sin(T * 8) * 0.05; sx = 2 - sy; break;
+            case Act.play: rot = left * 0.08 + Math.Sin(T * 8) * 0.1; y = Math.Abs(Math.Sin(T * 4)) * 7 + a.pose.lift * 0.9; sy = 1 + Math.Sin(T * 8) * 0.05; sx = 2 - sy; break;
             default: sy = 1 + Math.Sin(T * 2.4) * 0.025; sx = 2 - sy; break;
         }
+        if (a.rideShow > 0.03f) { y = a.pose.lift * 0.9; rot = left * 0.06; sx = sy = 1; } sx *= Math.Max(0.03, 1 + a.warp.x); sy *= Math.Max(0.03, 1 + a.warp.y); rot += a.warp.z;
         const float D = 78; bool spin = a.act == Act.roll || a.act == Act.fall; float foot = spin ? 0.5f : s.imageFile == null ? 0.2f : 0.08f;
         using (var b = new SolidBrush(Color.FromArgb(33, 0, 0, 0))) g.FillEllipse(b, 122 - 28 * (float)sx, 50, 60 * (float)sx, 16);
         var st = g.Save();

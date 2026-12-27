@@ -26,6 +26,7 @@ sealed class Settings
 {
     public string selected = "midnight", language = "", toy = "yarn";       // no language follows the computer
     public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true, hideFull = true;
+    public string ride = "none";
     public double size = 72, distance = 0, opacity = 1, soundVolume = 0.5;
     public PowerLevel powers = PowerLevel.auto;
 }
@@ -57,6 +58,8 @@ sealed class Model
     Style Find() => custom.Concat(Style.Builtins).FirstOrDefault(x => x.id == set.selected) ?? Style.Builtins[0];
     public IEnumerable<Style> All => Style.Builtins.Concat(custom);
     public PowerLevel Level => LevelFor(set.powers, Native.Remote);
+    /// How much light the way of getting around may use. Somebody who picked a rainbow wants to see it, also with the powers turned off.
+    public PowerLevel RideLevel => LevelFor(set.powers == PowerLevel.off ? PowerLevel.auto : set.powers, Native.Remote);
     public static PowerLevel LevelFor(PowerLevel chosen, bool remote) => chosen != PowerLevel.auto ? chosen : remote ? PowerLevel.light : PowerLevel.full;
     void Touch() { now = Find(); Accent = Yarn(now); SaveSoon(); Changed?.Invoke(); }
     public void Select(string id) { set.selected = id; Touch(); }

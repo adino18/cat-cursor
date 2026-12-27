@@ -6,13 +6,15 @@ using System.Reflection;
 
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
 enum Animal { cat, fox, bunny, bear, dog, panda, penguin, phoenix, dragon, loong, tiger, leopard, lion, wolf, husky, redpanda, picture }     // cat.hlsl knows them by number
-enum Pattern { solid, tabby, tuxedo, patches, points, spots, suit, hood }
-enum Accessory { none, collar, bow, santa, cape, scarf, sweater, hoodie, star, overalls, skirt }     // and these. The Santa hat is a hat now: here it is only for styles from the Mac
-enum Hat { none, santa, crown, leaf, beanie, cap, wizard, flowers, headphones, shades }
+enum Pattern { solid, tabby, tuxedo, patches, points, spots, suit, hood, galaxy, circuit, hologram, lava, crystal, pixel, candy, skeleton, robot, sakura, gold, bee }     // from galaxy on: coats.hlsl. Styles are saved with the number
+enum Accessory { none, collar, bow, santa, cape, scarf, sweater, hoodie, star, overalls, skirt,     // and these. The Santa hat is a hat now: here it is only for styles from the Mac
+    neon, space, armour, jetpack,  sailor, kimono, ninja, angel, bat, fairy,  shark, pirate, dino, duck, chef, detective }     // Tech.cs, Tales.cs and Fun.cs
+enum Hat { none, santa, crown, leaf, beanie, cap, wizard, flowers, headphones, shades,
+    visor, astronaut, catset, mecha, knight, goggles,  ribbon, halo, horns, samurai, ninja, tiara,  shark, frog, pirate, chef, viking, mushroom, detective }
 enum Power { none, lightning, fire, ice, quake, shadow, stars }
 
 /// Everything that makes one character look different from another. Colours are "RRGGBB".
-sealed class Style
+sealed partial class Style
 {
     public string id = Guid.NewGuid().ToString().ToUpperInvariant(), name = "Midnight";
     public Animal animal = Animal.cat;
@@ -50,14 +52,18 @@ sealed class Style
     /// How bushy the tail is when somebody becomes this animal.
     public static float Fluff(Animal a) => a == Animal.fox ? 2.4f : a == Animal.wolf ? 2.1f : a == Animal.husky ? 2.3f : a == Animal.redpanda ? 2.5f : 1;
     /// The colour people expect of a hat. It is used until somebody picks another one.
-    public static string HatTint(Hat h) => new[] { "D8392F", "D8392F", "F6C443", "EBDCA8", "3E8EDE", "E2483D", "5B3FA8", "F27FA5", "F25C7A", "20232B" }[(int)h];
+    public static string HatTint(Hat h) => Fits[h].tint;
     /// These sit on top of the head, where others have horns or a crest.
-    public static bool Covers(Hat h) => h >= Hat.santa && h <= Hat.wizard;
+    public static bool Covers(Hat h) => Fits[h].covers;
+    /// A hero's suit, with boots and a belt in the colour of the cape.
+    public static bool Suit(Pattern p) => p == Pattern.suit || p == Pattern.hood;
     public static bool Bird(Animal a) => a == Animal.penguin || a == Animal.phoenix;
     public static bool Drake(Animal a) => a == Animal.dragon || a == Animal.loong;
     public static bool Bear(Animal a) => a == Animal.bear || a == Animal.panda;
 
-    public static readonly Style[] Builtins = {
+    /// The basic ones below, then those in costume.
+    public static readonly Style[] Builtins; static Style() { Builtins = Basics.Concat(Costume.Characters(Basics)).ToArray(); }      // runs after everything else in this class is ready
+    static readonly Style[] Basics = {
         new Style { id = "midnight" },
         new Style { id = "marmalade", name = "Marmalade", pattern = Pattern.tabby, fur = "F08C2E", fur2 = "B9531A", eye = "FFFFFF", pupil = "1A1210", pupilSize = 0.84f, inner = "F6B07A" },
         new Style { id = "tuxedo", name = "Tuxedo", pattern = Pattern.tuxedo, fur = "17181C", fur2 = "FBFAF6", eye = "8CCB5E", pupil = "0B0B0B", pupilSize = 0.7f, outline = "D9DCE3", inner = "E9A7A7", nose = true, accessory = Accessory.bow },
@@ -94,7 +100,8 @@ sealed class Style
     /// What people read. A style is saved with its English words, and words somebody typed are never translated.
     public string Title { get { var b = Builtins.FirstOrDefault(x => x.id == id); return b != null && b.name == name ? Lang.L("style." + id) : name; } }
     public string Says => Words.TryGetValue(word ?? "", out var k) ? Lang.L("word." + k) : word;
-    static readonly Dictionary<string, string> Words = new Dictionary<string, string> { ["MEOW!"] = "meow", ["YIP!"] = "yip", ["SQUEAK!"] = "squeak", ["ROAR!"] = "roar", ["WOOF!"] = "woof", ["HEY!"] = "hey", ["RIBBIT!"] = "ribbit", ["ZAP!"] = "zap", ["FWOOSH!"] = "fwoosh", ["BRRR!"] = "brrr", ["BOOM!"] = "boom", ["POOF!"] = "poof", ["TA-DA!"] = "tada", ["NOM NOM!"] = "nomnom", ["NOOT!"] = "noot", ["SKREE!"] = "skree", ["RAWR!"] = "rawr", ["GRRR!"] = "grrr", ["GROWL!"] = "growl", ["HISS!"] = "hiss", ["AWOO!"] = "awoo", ["AROO!"] = "aroo", ["EEP!"] = "eep" };
+    static readonly Dictionary<string, string> Words = new Dictionary<string, string> { ["MEOW!"] = "meow", ["YIP!"] = "yip", ["SQUEAK!"] = "squeak", ["ROAR!"] = "roar", ["WOOF!"] = "woof", ["HEY!"] = "hey", ["RIBBIT!"] = "ribbit", ["ZAP!"] = "zap", ["FWOOSH!"] = "fwoosh", ["BRRR!"] = "brrr", ["BOOM!"] = "boom", ["POOF!"] = "poof", ["TA-DA!"] = "tada", ["NOM NOM!"] = "nomnom", ["NOOT!"] = "noot", ["SKREE!"] = "skree", ["RAWR!"] = "rawr", ["GRRR!"] = "grrr", ["GROWL!"] = "growl", ["HISS!"] = "hiss", ["AWOO!"] = "awoo", ["AROO!"] = "aroo", ["EEP!"] = "eep",
+        ["BZZT!"] = "bzzt", ["WOW!"] = "wow", ["BEEP!"] = "beep", ["GG!"] = "gg", ["HUZZAH!"] = "huzzah", ["WHEEE!"] = "wheee", ["HI!"] = "hi", ["HAH!"] = "hah", ["HEHE!"] = "hehe", ["CHOMP!"] = "chomp", ["ARRR!"] = "arrr", ["YUM!"] = "yum", ["BOING!"] = "boing", ["AHA!"] = "aha", ["BZZZ!"] = "bzzz", ["AHEM!"] = "ahem" };
     public bool IsBuiltin => Builtins.Any(b => b.id == id);
     public Style Copy() => (Style)MemberwiseClone();
 
@@ -143,6 +150,7 @@ sealed class Style
         s.accessory = Pick(Clothes); s.accessoryColor = Hsb(h + 0.35, 0.75, 0.85); s.hat = R.Next(2) == 0 ? Hat.none : (Hat)R.Next(Enum.GetNames(typeof(Hat)).Length); s.hatColor = Hsb(h + 0.62, 0.65, 0.9);
         s.chub = (float)In(0.88, 1.22); s.head = (float)In(0.9, 1.15); s.ears = (float)In(0.8, 1.25); s.tail = (float)In(0.7, 1.2);
         s.fluff = Fluff(s.animal) != 1 ? Fluff(s.animal) : (float)In(0.9, 1.9);
+        double luck = In(0, 1); if (luck < 0.35) { s.hat = Hat.none; s.accessory = Accessory.none; s.PutSet(Pick(Costume.All)); } else if (luck < 0.5) s.PutCoat((Pattern)R.Next((int)Pattern.galaxy, Enum.GetNames(typeof(Pattern)).Length));      // sometimes a whole costume, sometimes a special coat
         return s;
     }
     static string Hsb(double h, double s, double b)

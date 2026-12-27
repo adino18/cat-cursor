@@ -30,8 +30,9 @@ sealed class Studio : Window
     readonly ScrollViewer shelf = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false }, panel = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(0, 8, 4, 0) };
     readonly CheckBox power = new CheckBox { VerticalAlignment = VerticalAlignment.Center }; readonly Button bone, delete, bubble; readonly List<Button> sections = new List<Button>(); readonly TranslateTransform slide = new TranslateTransform(); readonly StackPanel bottom = new StackPanel(); readonly Rows wrap = new Rows { Margin = new Thickness(20, 0, 20, 10), VerticalAlignment = VerticalAlignment.Bottom };
     readonly Dictionary<Act, Button> moves = new Dictionary<Act, Button>(); readonly List<(string id, Button button)> tiles = new List<(string, Button)>(); readonly Dictionary<string, string> dressed = new Dictionary<string, string>(); readonly Picker picker = new Picker();
-    WriteableBitmap frame; Surface canvas; readonly Powers powers = new Powers(); Act? cue; TimeSpan last; string shown = "", listed = "", form = "", standing = "";
-    static readonly (string icon, string text)[] Sections = { ("who", "edit.character"), ("coat", "edit.coat"), ("face", "edit.face"), ("shape", "edit.shape"), ("extras", "edit.extras"), ("sticker", "edit.sticker"), ("cursor", "tab.cursor") }; new const int Cursor = 6;
+    WriteableBitmap frame; Surface canvas; readonly Powers powers = new Powers(); readonly Travel travel = new Travel(); readonly Hop leap = new Hop(); double hopAt; readonly List<Spark> none = new List<Spark>(); Surface echo; Act? cue; TimeSpan last; string shown = "", listed = "", form = "", standing = "";
+    static readonly (string icon, string text)[] Sections = { ("who", "edit.character"), ("sets", "edit.sets"), ("coat", "edit.coat"), ("face", "edit.face"), ("shape", "edit.shape"), ("extras", "edit.extras"), ("sticker", "edit.sticker"), ("cursor", "tab.cursor") }; new const int Cursor = 7; public static int Tabs => Sections.Length;
+    Genre rack;     // which hats and clothes are shown
     readonly Popup talk = new Popup { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Bottom, HorizontalOffset = -190, VerticalOffset = -12, PopupAnimation = Theme.Still ? PopupAnimation.None : PopupAnimation.Fade }; DateTime hushed;
     double u = 2, sharp = 1, dpi = 1; Point feet; readonly BitmapCache still = new BitmapCache();       // the turntable is only drawn again when it turns or changes colour
     readonly Lamp[] paint = Mood.Parts.Select(p => new Lamp()).ToArray(); Mood from, to, now; double turning = 1; bool placed, smooth;
@@ -83,13 +84,15 @@ sealed class Studio : Window
         Grid.SetColumnSpan(back.View, 2); Grid.SetRowSpan(back.View, 2); Grid.SetColumn(card, 1); Grid.SetRow(shelf, 1); Grid.SetColumnSpan(shelf, 2); foreach (UIElement x in new UIElement[] { back.View, view, card, shelf, picker, talk }) all.Children.Add(x); Content = all;
         Play(Act.idle); Light(Mood.Of(model.Current), false); Tab(tab); Speak();
         model.Changed += Refresh; model.Toggled += Refresh; model.Spoke += Speak; CompositionTarget.Rendering += Tick; SourceInitialized += (o, e) => Caption();
-        Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; later?.Stop(); talk.IsOpen = picker.IsOpen = false; canvas?.Dispose(); glow.Dispose(); model.Save(); };
+        Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; later?.Stop(); talk.IsOpen = picker.IsOpen = false; canvas?.Dispose(); echo?.Dispose(); glow.Dispose(); model.Save(); };
     }
 
     Button Make(string key, string look, Action a, bool stays = true) { var b = new Button { Content = L(key), Style = (System.Windows.Style)Theme.Styles[look] }; if (stays) texts.Add(() => b.Content = L(key)); b.Click += (o, e) => a(); return b; }
     void Play(Act a) { if ((a == Act.meow) != (act == Act.meow)) Ease(title, OpacityProperty, null, a == Act.meow ? 0.08 : 1, 0.2); moves[act].Tag = null; act = a;       // a speech bubble needs the room where the name is
-         moves[a].Tag = "on"; cue = a; if (a == Act.play) anim.toys = Toys.Read(model.set.toy); anim.play(a, true); }
-    void Tab(int i) { bool other = tab != i; tab = i; bottom.Visibility = i < Cursor ? Visibility.Visible : Visibility.Collapsed; for (int n = 0; n < sections.Count; n++) { sections[n].Tag = n == i ? "on" : null; ((FrameworkElement)sections[n].Content).Opacity = n == i ? 1 : 0.62; } form = ""; Fill(); panel.ScrollToTop(); Knob(other); if (other) Ease(side, OpacityProperty, 0, 1, 0.18); }
+         moves[a].Tag = "on"; cue = a; if (a == Act.run && model.set.ride == "any") anim.ride = Ride.any.Pick(); if (a == Act.play) anim.toys = Toys.Read(model.set.toy); anim.play(a, true); }
+    /// Hats and clothes are shown where the ones it wears belong.
+    void Rack() { var s = model.Current; if (s.hat != Hat.none) rack = Skin.Of(s.hat); else if (s.accessory != Accessory.none) rack = Skin.Of(s.accessory); }
+    void Tab(int i) { bool other = tab != i; tab = i; if (other) Rack(); bottom.Visibility = i < Cursor ? Visibility.Visible : Visibility.Collapsed; for (int n = 0; n < sections.Count; n++) { sections[n].Tag = n == i ? "on" : null; ((FrameworkElement)sections[n].Content).Opacity = n == i ? 1 : 0.62; } form = ""; Fill(); panel.ScrollToTop(); Knob(other); if (other) Ease(side, OpacityProperty, 0, 1, 0.18); }
     void Knob(bool move) { double x = ((FrameworkElement)sections[0].Parent).ActualWidth / Sections.Length * tab; if (move) Ease(slide, TranslateTransform.XProperty, null, x, 0.22); else { slide.BeginAnimation(TranslateTransform.XProperty, null); slide.X = x; } }
     static void Ease(IAnimatable o, DependencyProperty p, double? a, double b, double secs)
     {
@@ -132,10 +135,13 @@ sealed class Studio : Window
     {
         if (!placed) Place(); if (!placed) return;
         if (turning < 1) { turning = Math.Min(1, turning + dt / 0.5); Shine(turning == 1 ? to : Mood.Mix(from, to, turning * turning * (3 - 2 * turning))); }
+        // Running shows the chosen ride. It changes only when the last one is gone.
+        var way = Rides.Read(model.set.ride); if (way == Ride.any) way = anim.ride; if (anim.ride != way && anim.rideShow == 0) anim.ride = way; anim.riding = act == Act.run && anim.ride == way && way.Vehicle(); anim.speed = act == Act.run ? 300 : 0;
+        if (act == Act.run && anim.ride.Jumps()) { hopAt += dt; if (!leap.Busy && hopAt > 1.5) { hopAt = 0; leap.ride = anim.ride; leap.t = 0; } } leap.Step(dt); anim.warp = leap.Warp;
         anim.gait = act == Act.run ? 2.7f : 1.5f; anim.step(dt); if (act.Duration() != null && anim.finished) Play(Act.idle);
         double z = u * dpi; int w = (int)(Rig.CanvasW * z), h = (int)(Rig.CanvasH * z);
         if (canvas == null || canvas.w != w || canvas.h != h) { canvas?.Dispose(); canvas = new Surface(w, h); frame = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null); stage.Source = frame; }
-        Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones);
+        Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones); if (act == Act.run && anim.ride == Ride.ghosts) Echo(z);
         Native.GdiFlush(); frame.WritePixels(new Int32Rect(0, 0, w, h), canvas.bits, w * h * 4, w * 4);
         if (hop.ScaleX != 1 != smooth) { smooth = !smooth; RenderOptions.SetBitmapScalingMode(stage, smooth ? BitmapScalingMode.LowQuality : BitmapScalingMode.NearestNeighbor); }
         table.Set(feet, u, anim.heading, now); Glow(dt);
@@ -145,7 +151,23 @@ sealed class Studio : Window
     {
         var s = model.Current; double t = anim.heading, v = anim.act == Act.run ? 420 : 0; var at = new P2(Rig.OriginX, Rig.OriginY);
         powers.Step(dt, s.animal == Animal.picture ? Power.none : s.hero, s, at, 1, anim.act, cue, new P2(at.x + Math.Cos(t) * 33, at.y + Math.Sin(t) * 14), new P2(-Math.Cos(t) * v, -Math.Sin(t) * v * 0.42), level: model.Level); cue = null;
-        glow.Show(powers.Empty ? null : powers.Sparks(s, 1), feet, u, dpi);
+        travel.Step(dt, anim.ride, s, at, 1, v, anim.heading, new P2(-Math.Cos(t) * v, -Math.Sin(t) * v * 0.42), model.RideLevel);
+        var all = powers.Empty ? none : powers.Sparks(s, 1); none.Clear(); travel.Into(all, 1); if (leap.Busy) Gate.Sparks(all, leap.ride, at, leap.t, Skin.Vec(s.accent), 1, 1);
+        glow.Show(all.Count == 0 ? null : all, feet, u, dpi);
+    }
+    /// Two fading copies behind the character. The preview runs on the spot, so they are put where it would have been.
+    unsafe void Echo(double z)
+    {
+        int w = canvas.w, h = canvas.h; if (echo == null || echo.w != w || echo.h != h) { echo?.Dispose(); echo = new Surface(w, h); } Native.GdiFlush(); Buffer.MemoryCopy((void*)canvas.bits, (void*)echo.bits, w * h * 4, w * h * 4); var c = Skin.Rgb(model.Current.accent);
+        for (int n = 1; n <= 2; n++)
+        {
+            int dx = (int)(-Math.Cos(anim.heading) * 21 * n * z), dy = (int)(Math.Sin(anim.heading) * 21 * n * 0.42 * z); uint part = n == 1 ? 120u : 64u; uint* top = (uint*)canvas.bits, src = (uint*)echo.bits;
+            for (int y = Math.Max(0, dy); y < Math.Min(h, h + dy); y++) for (int x = Math.Max(0, dx); x < Math.Min(w, w + dx); x++)
+            {
+                uint v = top[y * w + x], a = v >> 24; if (a > 250) continue; uint q = src[(y - dy) * w + x - dx], al = q >> 24; if (al < 8) continue; uint f = part * (255 - a) / 255;
+                uint R = (v >> 16 & 255) + ((q >> 16 & 255) + al * c.R / 255) / 2 * f / 255, G = (v >> 8 & 255) + ((q >> 8 & 255) + al * c.G / 255) / 2 * f / 255, B = (v & 255) + ((q & 255) + al * c.B / 255) / 2 * f / 255; top[y * w + x] = Math.Min(255, a + al * f / 255) << 24 | Math.Min(255, R) << 16 | Math.Min(255, G) << 8 | Math.Min(255, B);
+            }
+        }
     }
 
     static readonly Dictionary<string, BitmapSource> thumbs = new Dictionary<string, BitmapSource>();
@@ -175,7 +197,7 @@ sealed class Studio : Window
     static string Kind(Skin s)
     {
         string what = s.animal == Animal.picture ? L(s.imageFile == null ? "edit.emoji" : "kind.picture") : Skin.AnimalLabels[(int)s.animal];
-        if (s.animal != Animal.picture) what = s.hero != Power.none ? L("kind.powers", "animal", what, "power", Skin.PowerLabels[(int)s.hero].ToLower(Lang.Culture)) : s.pattern == Pattern.solid ? what : what + (Lang.Now.code.StartsWith("ja") ? "、" : Lang.Now.code.StartsWith("zh") ? "，" : ", ") + Skin.PatternLabels[(int)s.pattern].ToLower(Lang.Culture);
+        if (s.animal != Animal.picture) what = s.Wears != null ? what + (Lang.Now.code.StartsWith("ja") ? "、" : Lang.Now.code.StartsWith("zh") ? "，" : ", ") + s.Wears.Title.ToLower(Lang.Culture) : s.hero != Power.none ? L("kind.powers", "animal", what, "power", Skin.PowerLabels[(int)s.hero].ToLower(Lang.Culture)) : s.pattern == Pattern.solid ? what : what + (Lang.Now.code.StartsWith("ja") ? "、" : Lang.Now.code.StartsWith("zh") ? "，" : ", ") + Skin.PatternLabels[(int)s.pattern].ToLower(Lang.Culture);
         return s.Says.Trim() == "" ? what : what + (what.Any(c => c > 0x2E80) ? "。" : ". ") + L("kind.says", "word", s.Says.Trim());
     }
     void Refresh()
@@ -187,12 +209,13 @@ sealed class Studio : Window
         if (rebuilt)
         {
             listed = keys; gallery.Children.Clear(); tiles.Clear(); dressed.Clear();
-            Group(L("gallery.yours"), own); Group(L("gallery.classics"), Skin.Builtins.Where(x => !Skin.Marked(x.animal) && x.hero == Power.none).ToList()); Group(L("gallery.wild"), Skin.Builtins.Where(x => Skin.Wild(x.animal)).ToList()); Group(L("gallery.creatures"), Skin.Builtins.Where(x => Skin.Marked(x.animal) && !Skin.Wild(x.animal)).ToList()); Group(L("gallery.heroes"), Skin.Builtins.Where(x => !Skin.Marked(x.animal) && x.hero != Power.none).ToList());
+            Group(L("gallery.yours"), own); var plain = Skin.Builtins.Where(x => x.costume == null).ToList(); Group(L("gallery.classics"), plain.Where(x => !Skin.Marked(x.animal) && x.hero == Power.none).ToList()); Group(L("gallery.costumes"), Skin.Builtins.Where(x => x.costume != null).ToList());
+            Group(L("gallery.wild"), plain.Where(x => Skin.Wild(x.animal)).ToList()); Group(L("gallery.creatures"), plain.Where(x => Skin.Marked(x.animal) && !Skin.Wild(x.animal)).ToList()); Group(L("gallery.heroes"), plain.Where(x => !Skin.Marked(x.animal) && x.hero != Power.none).ToList());
         }
         else foreach (var x in own) if (dressed[x.id] != x.Key) Dress(tiles.First(t => t.id == x.id).button, x);       // only the one that changed
         Button on = null; foreach (var (id, b) in tiles) { b.Tag = id == s.id ? "on" : null; if (id == s.id) on = b; }
         if (standing != s.id || rebuilt) on?.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => Reveal(on)));
-        if (standing != s.id) { if (standing != "" && IsLoaded) { Ease(hop, ScaleTransform.ScaleXProperty, 0.9, 1, 0.32); Ease(hop, ScaleTransform.ScaleYProperty, 0.9, 1, 0.32); } standing = s.id; }
+        if (standing != s.id) { Rack(); if (standing != "" && IsLoaded) { Ease(hop, ScaleTransform.ScaleXProperty, 0.9, 1, 0.32); Ease(hop, ScaleTransform.ScaleYProperty, 0.9, 1, 0.32); } standing = s.id; }
         Fill();
     }
     void Group(string title, List<Skin> list)
@@ -230,9 +253,9 @@ sealed class Studio : Window
     readonly List<Action<Style>> updates = new List<Action<Style>>(), pictures = new List<Action<Style>>(); DispatcherTimer later;
     void Fill()
     {
-        var s = model.Current; for (int i = 1; i < Cursor; i++) { sections[i].IsEnabled = s.animal != Animal.picture || i == 5; } if (!sections[tab].IsEnabled) { Tab(0); return; }
+        var s = model.Current; for (int i = 1; i < Cursor; i++) { sections[i].IsEnabled = s.animal != Animal.picture || i == 6; } if (!sections[tab].IsEnabled) { Tab(0); return; }
         foreach (var p in sections) ((FrameworkElement)p.Content).InvalidateVisual();
-        string need = tab == Cursor ? "cursor" : $"{tab} {s.animal} {s.pattern == Pattern.solid} {s.pattern >= Pattern.suit} {s.accessory == Accessory.none} {s.hat == Hat.none} {s.hero == Power.none}"; bool built = need != form;
+        string need = tab == Cursor ? "cursor" : $"{tab} {s.animal} {s.pattern == Pattern.solid} {Skin.Special(s.pattern)} {rack} {Skin.Suit(s.pattern)} {s.accessory == Accessory.none} {s.hat == Hat.none} {s.hero == Power.none}"; bool built = need != form;
         if (built) { form = need; side.Children.Clear(); updates.Clear(); pictures.Clear(); if (tab == Cursor) CursorForm(); else StyleForm(s, tab); }
         filling = true; foreach (var u in updates) u(s); filling = false;
         // The pictures of the choices show the character itself. While something is being dragged they wait a moment.
@@ -258,7 +281,7 @@ sealed class Studio : Window
         var grid = new UniformGrid { Columns = columns, Margin = new Thickness(0, 0, -6, 6) }; var all = new List<(Button b, Image i)>();
         for (int i = 0; i < names.Length; i++)
         {
-            int n = i; var im = look == null ? null : new Image { Width = 52, Height = 52 }; if (im != null) RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality);
+            int n = i; var im = look == null ? null : new Image { Width = columns < 4 ? 76 : 52, Height = columns < 4 ? 76 : 52 }; if (im != null) RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality);
             var c = new StackPanel { Margin = new Thickness(3, 5, 3, 7) }; c.Children.Add(im ?? art(n)); c.Children.Add(new TextBlock { Text = names[n], FontSize = 11.5, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, LineHeight = 14, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Margin = new Thickness(0, 3, 0, 0) });
             var b = new Button { Content = c, Style = (System.Windows.Style)Theme.Styles["choice"], Margin = new Thickness(0, 0, 6, 6) }; AutomationProperties.SetName(b, t + ": " + names[n]); b.Click += (o, e) => put(n); grid.Children.Add(b); all.Add((b, im));
         }
@@ -290,8 +313,14 @@ sealed class Studio : Window
     {
         if (x.word == Skin.Word(x.animal)) x.word = Skin.Word(a); if (Skin.Fluff(a) != Skin.Fluff(x.animal)) x.fluff = Skin.Fluff(a); if (Skin.Marked(a)) x.pattern = Pattern.solid; x.animal = a;
     }
-    /// Another hat comes in its own colour, unless the colour was changed.
-    static void PutOn(Style x, Hat h) { if (x.hat == Hat.none || x.hatColor == Skin.HatTint(x.hat)) x.hatColor = Skin.HatTint(h); x.hat = h; }
+    /// The same, but only some of them, in this order. Nothing is lit when it has another one.
+    void Choose<T>(string t, T[] some, Func<T, string> say, Func<Style, T> get, Action<Style, T> put, bool close = false, int columns = 4) => Choose(t, some.Select(say).ToArray(), x => Array.IndexOf(some, get(x)), i => model.Edit(x => put(x, some[i])), (x, i) => put(x, some[i]), close: close, columns: columns);
+    /// Little buttons in a row, one of them lit.
+    void Chips(string t, string[] names, int on, Action<int> put)
+    {
+        var row = new WrapPanel { Margin = new Thickness(-1, 0, 0, 8) }; for (int i = 0; i < names.Length; i++) { int n = i; var b = new Button { Content = names[i], Style = (System.Windows.Style)Theme.Styles["move"], Margin = new Thickness(1), Tag = i == on ? "on" : null }; AutomationProperties.SetName(b, t + ": " + names[i]); b.Click += (o, e) => put(n); row.Children.Add(b); }
+        side.Children.Add(row);
+    }
     static FrameworkElement Middle(BitmapSource i) { var p = new Image { Source = i, Width = 46, Height = 46, Margin = new Thickness(0, 3, 0, 3) }; RenderOptions.SetBitmapScalingMode(p, BitmapScalingMode.HighQuality); return p; }
     FrameworkElement None() => new Pic(46, 46, (g, z) => Bits.Nothing(g, z, paint[(int)Mood.Part.soft].Brush)) { Margin = new Thickness(0, 3, 0, 3) };
 
@@ -308,23 +337,30 @@ sealed class Studio : Window
                 Words(L("edit.emoji"), x => x.emoji, (x, v) => { x.emoji = Last(v); x.imageFile = null; }); Note(L("edit.emojiNote"));
                 var b = Make("edit.ownPicture", "pill", ChoosePicture, false); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 6, 0, 0); side.Children.Add(b); break;
             case 1:
-                Choose(L("edit.pattern"), Skin.PatternLabels.Select((x, i) => i == 0 && own ? L("pattern.natural") : x).ToArray(), x => (int)x.pattern, i => model.Edit(x => x.pattern = (Pattern)i), (x, i) => x.pattern = (Pattern)i);
+                Note(L("edit.setsNote")); foreach (var g in Costume.All.GroupBy(x => x.genre)) { Head(L("genre." + g.Key)); Choose(L("edit.sets"), (g.Key == Genre.future ? new Costume[] { null } : new Costume[0]).Concat(g).ToArray(), x => x == null ? L("set.none") : x.Title, x => x.Wears, (x, c) => x.PutSet(c), columns: 3); }
+                break;
+            case 2:
+                Choose(L("edit.pattern"), Skin.PatternLabels.Take((int)Pattern.galaxy).Select((x, i) => i == 0 && own ? L("pattern.natural") : x).ToArray(), x => (int)x.pattern, i => model.Edit(x => x.PutCoat((Pattern)i)), (x, i) => x.PutCoat((Pattern)i));
+                Head(L("edit.special")); Choose(L("edit.special"), Skin.Coats.Keys.ToArray(), x => L("pattern." + x), x => x.pattern, (x, p) => x.PutCoat(p));
+                if (Skin.Special(s.pattern)) { Tint(L("edit.mainColour"), x => x.fur, (x, v) => x.fur = v); Tint(L("edit.secondColour"), x => x.fur2, (x, v) => x.fur2 = v); Tint(L("edit.thirdColour"), x => x.inner, (x, v) => x.inner = v); Tint(L("edit.lightColour"), x => x.accent, (x, v) => x.accent = v); break; }
                 Tint(L("edit.mainColour"), x => x.fur, (x, v) => x.fur = v);
                 if (s.pattern != Pattern.solid || s.animal == Animal.bear || own) Tint(L("edit.secondColour"), x => x.fur2, (x, v) => x.fur2 = v);
                 Tint(L(bird ? "edit.beakFeet" : drake ? "edit.horns" : Skin.Wild(s.animal) && s.animal != Animal.husky && s.pattern == Pattern.solid ? "edit.bellyEars" : "edit.insideEars"), x => x.inner, (x, v) => x.inner = v); break;
-            case 2:
+            case 3:
                 Tint(L("edit.eyes"), x => x.eye, (x, v) => x.eye = v); Tint(L("edit.pupils"), x => x.pupil, (x, v) => x.pupil = v);
                 Slide(L("edit.eyeSize"), 0.6, 1.4, x => x.eyeSize, (x, v) => x.eyeSize = (float)v); Slide(L("edit.pupilSize"), 0.3, 0.95, x => x.pupilSize, (x, v) => x.pupilSize = (float)v);
                 if (!bird && !drake && !Skin.Snout(s.animal)) Check(L("edit.nose"), () => model.Current.nose, v => model.Edit(x => x.nose = v)); break;
-            case 3:
+            case 4:
                 Slide(L("edit.body"), 0.8, 1.35, x => x.chub, (x, v) => x.chub = (float)v); Slide(L("edit.head"), 0.8, 1.25, x => x.head, (x, v) => x.head = (float)v);
                 if (s.animal != Animal.penguin) Slide(L(s.animal == Animal.phoenix ? "edit.crest" : drake ? "edit.horns" : "edit.ears"), 0.5, 1.5, x => x.ears, (x, v) => x.ears = (float)v);
                 Slide(L("edit.tail"), 0.4, 1.3, x => x.tail, (x, v) => x.tail = (float)v);
                 if (s.animal != Animal.bunny && s.animal != Animal.penguin && !Skin.Bear(s.animal)) Slide(L(drake ? "edit.tailWidth" : "edit.fluff"), 0.8, 3, x => x.fluff, (x, v) => x.fluff = (float)v); break;
-            case 4:
-                Choose(L("edit.wearing"), Skin.AccessoryLabels, x => Array.IndexOf(Skin.Clothes, x.accessory), i => model.Edit(x => x.accessory = Skin.Clothes[i]), (x, i) => x.accessory = Skin.Clothes[i], close: true);
-                bool worn = s.accessory != Accessory.none || s.pattern >= Pattern.suit; if (worn || drake || s.animal == Animal.phoenix) Tint(L(s.animal == Animal.dragon ? "edit.wingsSpines" : s.animal == Animal.loong ? "edit.maneSpines" : worn ? "edit.itsColour" : "edit.featherTips"), x => x.accessoryColor, (x, v) => x.accessoryColor = v);
-                Head(L("edit.hat")); Choose(L("edit.hat"), Skin.HatLabels, x => (int)x.hat, i => model.Edit(x => PutOn(x, (Hat)i)), (x, i) => PutOn(x, (Hat)i), close: true); if (s.hat != Hat.none) Tint(L("edit.hatColour"), x => x.hatColor, (x, v) => x.hatColor = v);
+            case 5:
+                Chips(L("edit.extras"), Enum.GetNames(typeof(Genre)).Select(x => L("genre." + x)).ToArray(), (int)rack, i => { rack = (Genre)i; Fill(); }); Head(L("edit.wearing"));
+                Choose(L("edit.wearing"), Skin.Clothes.Where(x => x == Accessory.none || Skin.Of(x) == rack).ToArray(), x => L("wear." + x), x => x.accessory, (x, a) => x.PutWear(a), close: true);
+                bool worn = s.accessory != Accessory.none || Skin.Suit(s.pattern), winged = drake || s.animal == Animal.phoenix; if (worn) Tint(L("edit.itsColour"), x => x.accessoryColor, (x, v) => x.accessoryColor = v);
+                if (winged && !Skin.Special(s.pattern)) Tint(L(s.animal == Animal.dragon ? "edit.wingsSpines" : s.animal == Animal.loong ? "edit.maneSpines" : "edit.featherTips"), x => x.wings ?? x.accessoryColor, (x, v) => { if (x.wings != null || x.accessory != Accessory.none) x.wings = v; else x.accessoryColor = v; });
+                Head(L("edit.hat")); Choose(L("edit.hat"), ((Hat[])Enum.GetValues(typeof(Hat))).Where(x => x == Hat.none || Skin.Of(x) == rack).ToArray(), x => L("hat." + x), x => x.hat, (x, h) => x.PutHat(h), close: true); if (s.hat != Hat.none) Tint(L("edit.hatColour"), x => x.hatColor, (x, v) => x.hatColor = v);
                 Head(L("edit.power")); Choose(L("edit.power"), Skin.PowerLabels, x => (int)x.hero, i => { model.Edit(x => x.hero = (Power)i); if (i > 0) Play(Act.run); }, null, i => i == 0 ? None() : Middle(Bits.Icon((Power)i)));
                 if (s.hero != Power.none) Tint(L("edit.powerColour"), x => x.accent, (x, v) => x.accent = v); break;
             default:
@@ -353,6 +389,10 @@ sealed class Studio : Window
         string Percent(double v) => Math.Round(v * 100) + "%";
         Head(L("cursor.onScreen")); Level(L("cursor.size"), 36, 150, () => c.size, v => c.size = v, v => Math.Round(v).ToString()); Level(L("cursor.opacity"), 0.3, 1, () => c.opacity, v => c.opacity = v, Percent);
         Level(L("cursor.distance"), 0, 200, () => c.distance, v => c.distance = v, v => Math.Round(v).ToString()); Note(L("cursor.distanceNote"));
+        // How it gets around: every tile shows the character itself doing it.
+        Head(L("ride.title")); var ways = (Ride[])Enum.GetValues(typeof(Ride)); var shots = new List<(Image, Ride)>(); string rider = "";
+        Choose(L("ride.title"), ways.Select(r => L("ride." + r)).ToArray(), s => Array.IndexOf(ways, Rides.Read(c.ride)), i => { c.ride = ways[i].ToString(); model.SaveSoon(); Play(Act.run); Fill(); }, null, i => { if (ways[i] == Ride.none) return None(); var p = (Image)Middle(null); p.Width = p.Height = 74; p.Margin = new Thickness(0); shots.Add((p, ways[i])); return p; }, 3);
+        updates.Add(s => { if (rider == s.Key) return; rider = s.Key; foreach (var (p, r) in shots) p.Source = Source(r == Ride.any ? Rides.Mix(s, 148) : Rides.Picture(r, s, 148)); }); Note(L("ride.note"));
         Head(L("toy.title")); var toys = (Plaything[])Enum.GetValues(typeof(Plaything)); var balls = new List<(Image, Plaything)>(); string wool = "";
         Choose(L("toy.title"), toys.Select(k => L("toy." + k)).ToArray(), s => Array.IndexOf(toys, Toys.Read(c.toy)), i => { c.toy = toys[i].ToString(); model.SaveSoon(); if (toys[i] != Plaything.none) Play(Act.play); Fill(); }, null, i => { if (toys[i] == Plaything.none) return None(); var p = (Image)Middle(null); balls.Add((p, toys[i])); return p; }, 3);     // it shows at once how that looks
         updates.Add(s => { if (wool == Model.Accent) return; wool = Model.Accent; foreach (var (p, k) in balls) p.Source = Source(Toys.Picture(k, 100)); }); Note(L("toy.note"));       // the yarn has the character's colour
@@ -434,7 +474,7 @@ sealed class Studio : Window
         for (int k = 0; ; k++) { var all = Inside(side).OfType<Button>().Where(b => b.Style == (System.Windows.Style)Theme.Styles["choice"]).ToList(); if (k >= all.Count || tab != i) break; all[k].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); n++; }
         Tab(i); foreach (var b in Inside(side).OfType<Slider>().ToList()) foreach (double q in new[] { 0, 1, 0.5 }) { b.Value = b.Minimum + (b.Maximum - b.Minimum) * q; n++; } return n;
     }
-    public Picker OpenPicker() { Tab(1); foreach (var d in side.Children.OfType<DockPanel>()) foreach (var b in d.Children.OfType<Button>()) { b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); return picker; } return null; }
+    public Picker OpenPicker() { Tab(2); foreach (var d in side.Children.OfType<DockPanel>()) foreach (var b in d.Children.OfType<Button>()) { b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); return picker; } return null; }
     /// A picture of the window's contents, `zoom` times as sharp as the screen.
     public void Snap(string path, double zoom = 1)
     {

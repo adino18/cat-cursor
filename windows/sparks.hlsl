@@ -25,6 +25,18 @@ float4 fs(V i) : SV_Target {
         float2 t = along(p, a, b); float al = clamp(.5 - (t.y - lerp(i.shape.x, i.shape.y, t.x) * .55) / aa, 0.0, 1.0) * A; return float4(al, al, al, al);
     }
     float2 q = (p - a) / max(r, .01); float e = aa / max(r, .01), cs = cos(i.shape.w), sn = sin(i.shape.w); float2 g = float2(q.x * cs + q.y * sn, -q.x * sn + q.y * cs);
+    if (kind == 8) {                                            // a flat band of colour
+        float2 t = along(p, a, b); float al = clamp(.5 - (t.y - lerp(i.shape.x, i.shape.y, t.x)) / aa, 0.0, 1.0) * A; return float4(col * al, al);
+    }
+    if (kind == 9) {                                            // a petal: a drop with a notch
+        float d = length(float2(g.x * 1.55, g.y + .12 * g.x * g.x)) - .95 + .5 * smoothstep(.55, 1.0, g.y) * smoothstep(.22, .0, abs(g.x)); float al = clamp(.5 - d / (e * 1.6), 0.0, 1.0) * A; return float4(lerp(col, float3(1, 1, 1), smoothstep(.2, -.9, g.y) * .55) * al, al);
+    }
+    if (kind == 10) {                                           // a portal: a bright rim around a whirl with stars in it
+        float2 o = float2(q.x / .68, q.y); float R = length(o), an = atan2(o.y, o.x), w = i.shape.w; float rim = 1 - smoothstep(.0, .13, abs(R - .86 - .02 * sin(an * 5 + w * 1.7)));
+        float in1 = 1 - smoothstep(.84, .90, R), arm = .5 + .5 * sin(an * 3 + R * 9 - w * 2.4); float3 deep = lerp(col * .16, float3(.03, .02, .10), .5), c3 = lerp(deep, col * .85, arm * smoothstep(.12, .85, R) * .75);
+        float2 sp = floor(o * 9 + w * .25); c3 += step(.93, frac(sin(dot(sp, float2(12.99, 78.2))) * 43758.5)) * smoothstep(.8, .2, R) * .8; c3 = lerp(c3, lerp(col, float3(1, 1, 1), smoothstep(.5, 1.0, rim) * .8), rim);
+        float al = max(max(in1, rim), .55 * exp(-max(R - .9, 0.0) * 9)) * smoothstep(1.45, 1.1, R) * A; return float4(lerp(col, c3, max(in1, rim)) * al, al);
+    }
     if (kind == 1) {                                            // flame: a drop with a hot middle
         float d = length(float2(q.x * (1 + max(0.0, q.y) * .55), q.y * (q.y > 0 ? .78 : 1.0)));
         float al = smoothstep(1.0, .72, d) * A; return float4(lerp(col, float3(1, .96, .72), smoothstep(.62, .1, length(q + float2(0, .22)))) * al, al);

@@ -78,7 +78,7 @@ sealed class Overlay
     void Loop()
     {
         Native.timeBeginPeriod(1);
-        using (var win = new Layer(false)) using (var ears = new Ears()) using (power = new PowerLayer())
+        using (var win = new Layer(false)) using (var ears = new Ears()) using (power = new PowerLayer()) using (var gone = new Gate()) using (var back = new Gate()) using (var ghosts = new Ghosts())
         {
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
@@ -121,7 +121,7 @@ sealed class Overlay
                 if (typed && !deaf && model.set.hideTyping && follower.idle > 0.3) typing = true;
                 ears.left = ears.right = ears.other = ears.events = 0; ears.scroll = 0;
 
-                double k = model.set.size / 100; follower.size = k; follower.distance = model.set.distance; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
+                double k = model.set.size / 100; follower.size = k; follower.distance = model.set.distance; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy); follower.ride = Rides.Read(model.set.ride);
                 var was = follower.pos; follower.step(dt, m);
                 if (script == null && !away && follower.cue is Act cue) model.Sound(cue);
                 if (follower.idle < 0.05 || !here || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
@@ -134,17 +134,20 @@ sealed class Overlay
                 fade += ((typing || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
                 double z = S * k * follower.shrink, x0 = follower.pos.x * S - Rig.OriginX * z, y0 = -follower.pos.y * S + Rig.OriginY * z;
                 int left = (int)Math.Floor(x0), bottom = (int)Math.Ceiling(y0), w = (int)Math.Ceiling(Rig.CanvasW * z) + 1, h = (int)Math.Ceiling(Rig.CanvasH * z) + 1;
-                power.Step(dt, model.Current, follower, k * follower.shrink, S, fade, model.set.opacity, win.Handle, model.Level);
+                power.Step(dt, model.Current, follower, k * follower.shrink, S, fade, model.set.opacity, win.Handle, model.Level, model.RideLevel);
                 if (fade > 0.01 || script != null)
                 {
                     var c = win.Canvas(w, h); Still.Live(c, follower.anim, model.Current, (float)z, (float)((left - x0) / z), (float)((y0 - bottom) / z));
                     win.Present(left, bottom - h, fade * model.set.opacity); watch?.Invoke(scripted, c, follower);
+                    ghosts.Step(dt, follower.anim.ride == Ride.ghosts && follower.anim.speed > 130 && fade > 0.5, c, left, bottom - h, follower.pos, k, model.Current.accent, fade * model.set.opacity, win.Handle, model.RideLevel);
                 }
                 else win.Present(left, bottom - h, 0);
+                if (follower.left is P2 l0) gone.Place(follower.hop.ride, l0, model.Current.accent); if (follower.came is P2 c0) back.Place(follower.hop.ride, c0, model.Current.accent);
+                gone.Step(dt, k * follower.shrink, S, fade * model.set.opacity, win.Handle); back.Step(dt, k * follower.shrink, S, fade * model.set.opacity, win.Handle);
                 yarn.Step(dt, at, m.left, S); yarn.Hide(away); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
-                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && !power.Showing && follower.anim.act != Act.play;
+                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && !power.Showing && !gone.Open && !back.Open && !ghosts.Showing && follower.anim.rideShow == 0 && follower.anim.act != Act.play;
                 if (script != null) Thread.Sleep(8);
                 else if (follower.anim.act == Act.sleep && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
                 else if (quiet) Thread.Sleep(26);

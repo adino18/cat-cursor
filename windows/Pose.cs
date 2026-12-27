@@ -80,6 +80,9 @@ sealed class Animator
     float blinkAt = 2, twitchAt = 3;
     public Plaything toys = Plaything.yarn, toy = Plaything.yarn;     // what it may play with, and the toy in use
     public float toyTime, toyShow;      // it pops in, and shrinks away when play stops
+    public Ride ride; public bool riding; public float rideShow, rolled, speed; public V4 warp;     // set by the follower: what carries it, whether it does now, and how fast. rolled: the way it has come
+    float lean => clamp(turnRate * 0.14f, -1, 1);
+    public Kit kit => new Kit { toy = toy, toyT = toyTime, toyK = toyShow, ride = ride, rideK = rideShow, rolled = rolled, lean = leaning, warp = warp }; float leaning;
 
     public bool finished => act.Duration() is float d && t >= d;
 
@@ -97,7 +100,7 @@ sealed class Animator
         if (a == Act.roll) rollAngle = 0;
         if (a == Act.play) toy = toys.Pick();
     }
-    public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; wind = act == Act.run ? 1 : act == Act.walk ? 0.45f : 0; pose = target(); motion = default; }
+    public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; wind = act == Act.run ? 1 : act == Act.walk ? 0.45f : 0; riding = rideShow > 0.5f; leaning = lean; pose = target(); motion = default; }
 
     public void step(float dt)
     {
@@ -107,7 +110,8 @@ sealed class Animator
         if (act.Duration() is float d && t > d) t = d;
         if (act == Act.play) toyTime = t;
         toyShow += ((act == Act.play ? 1 : 0) - toyShow) * (1 - (float)Math.Exp(-(act == Act.play ? 9 : 16) * dt));
-        phase = frac(phase + gait * dt);
+        phase = frac(phase + gait * dt); rolled = (rolled + speed * dt) % (26 * 2 * PI * 36); leaning += (lean - leaning) * (1 - (float)Math.Exp(-10 * dt));      // a whole number of turns for every wheel
+        rideShow += ((riding ? 1 : 0) - rideShow) * (1 - (float)Math.Exp(-(riding ? 13 : 15) * dt)); if (!riding && rideShow < 0.01f) rideShow = 0;
         wind += ((act == Act.run ? 1 : act == Act.walk || act == Act.drag ? 0.45f : act == Act.fall ? 0.7f : 0) - wind) * (1 - (float)Math.Exp(-7 * dt));
         if (act == Act.roll) rollAngle += rollSpeed * dt;
         if (time > blinkAt + 0.16f) blinkAt = time + (float)random(1.8, 4.5);
@@ -160,6 +164,7 @@ sealed class Animator
     Pose target() {
         var p = Pose.Rest;
         float breathe = sin(time * 2.4f);
+        if (riding && (act == Act.run || act == Act.walk || act == Act.idle)) { ride.Pose(ref p, time, rolled, leaning); return p; }
         switch (act) {
         case Act.idle: case Act.purr: case Act.meow: case Act.leftPaw: case Act.rightPaw: case Act.bothPaws:
             p.head.z += breathe * 0.7f; p.chest.z += breathe * 0.4f;

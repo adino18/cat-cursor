@@ -11,7 +11,7 @@ struct Spark
     public V4 color;
     public V4 shape;        // radius a, radius b, kind, turn
 }
-enum Glow { bolt = 0, flame, flake, star, ring, smoke, rock, core }
+enum Glow { bolt = 0, flame, flake, star, ring, smoke, rock, core, ribbon, petal, portal }
 
 /// What a hero leaves behind: lightning, flames, snow, stones, smoke or stars. Works in points, y up.
 sealed class Powers
@@ -196,18 +196,19 @@ sealed class Powers
 sealed class PowerLayer : IDisposable
 {
     readonly Layer win = new Layer(false); int cw, ch; double spare;
-    public readonly Powers powers = new Powers();
+    public readonly Powers powers = new Powers(); public readonly Travel travel = new Travel();
     public bool Showing { get; private set; }
     public Size Area { get; private set; }          // for the tests
 
     /// `S` is the screen's zoom, `fade` goes to 0 while the cat steps aside. `cat` is the window to stay behind.
-    public void Step(double dt, Style s, Follower f, double k, double S, double fade, double opacity, IntPtr cat, PowerLevel level)
+    public void Step(double dt, Style s, Follower f, double k, double S, double fade, double opacity, IntPtr cat, PowerLevel level, PowerLevel rides)
     {
         double h = f.anim.heading; var paw = new P2(f.pos.x + Math.Cos(h) * 33 * k, f.pos.y + Math.Sin(h) * 33 * 0.42 * k); int w = 0, tall = 0;
         powers.Step(dt, s.animal == Animal.picture ? Power.none : s.hero, s, f.pos, k, f.anim.act, f.cue, paw, default, fade < 0.5, level);
-        if (!powers.Empty && fade > 0.01)
+        travel.Step(dt, f.anim.ride, s, f.pos, k, f.hop.Busy ? 0 : f.anim.speed, f.anim.heading, default, fade < 0.5 ? PowerLevel.off : rides);
+        if ((!powers.Empty || !travel.Empty) && fade > 0.01)
         {
-            var all = powers.Sparks(s, k);
+            var all = powers.Sparks(s, k); travel.Into(all, k);
             if (all.Count > 0)
             {
                 var box = Powers.Bounds(all); var i = new Native.MONITORINFO { size = 40 };

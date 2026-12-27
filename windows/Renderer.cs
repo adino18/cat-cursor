@@ -31,8 +31,8 @@ sealed unsafe class Renderer
     public static Renderer Shared { get { lock (gate) return shared ?? (shared = new Renderer()); } }
     public bool Software { get; private set; }
 
-    IntPtr dev, ctx, vs, ps, cbU, cbP, sparkVs, sparkPs, cbView, cbSparks, blend; Target glow;
-    sealed class Target { public int w, h; public IntPtr tex, rtv, staging; public long used; }
+    IntPtr dev, ctx, vs, ps, edges, plain, plainEdges, cbU, cbP, sparkVs, sparkPs, cbView, cbSparks, blend; Target glow;
+    sealed class Target { public int w, h; public IntPtr tex, rtv, staging, first, firstRtv, firstView; public long used; }      // first: the round before the edges are smoothed
     readonly List<Target> targets = new List<Target>(); long clock;
 
     [StructLayout(LayoutKind.Sequential)] struct Tex2D { public int w, h, mips, array, format, sampleCount, sampleQuality, usage, bind, cpu, misc; }
@@ -55,42 +55,42 @@ sealed unsafe class Renderer
         Software = hr < 0;
         if (hr < 0) Ok(D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out dev, out _, out ctx), "Starting Direct3D 11");
         cbU = Buffer(sizeof(Uniforms)); cbP = Buffer(sizeof(Prim) * Rig.Most); cbView = Buffer(sizeof(V4)); cbSparks = Buffer(sizeof(Spark) * Batch);
-        Shaders("cat", out vs, out ps); Shaders("sparks", out sparkVs, out sparkPs);
+        Shaders("cat", out vs, out plain, "plain-fs"); plainEdges = Pixel("plain-edges"); Shaders("sparks", out sparkVs, out sparkPs);      // the large pair for special coats and outfits is made when somebody wears one
         // Colours are premultiplied: new + old * (1 - new alpha)
         int* d = stackalloc int[2 + 8 * 8]; for (int i = 0; i < 8; i++) { int* t = d + 2 + i * 8; t[0] = i == 0 ? 1 : 0; t[1] = t[4] = 2; t[2] = t[5] = 6; t[3] = t[6] = 1; t[7] = 15; }
         d[0] = d[1] = 0; IntPtr p; Ok(((delegate* unmanaged[Stdcall]<IntPtr, int*, IntPtr*, int>)Fn(dev, 20))(dev, d, &p), "Blending"); blend = p;
     }
     /// The .hlsl files are compiled while the app is built (see CatCursor.csproj), so starting is quick.
-    void Shaders(string name, out IntPtr vertex, out IntPtr pixel)
+    void Shaders(string name, out IntPtr vertex, out IntPtr pixel, string other = null)
     {
-        byte[] a = Code(name + "-vs"), b = Code(name + "-fs"); IntPtr s;
-        fixed (byte* p = a) Ok(((delegate* unmanaged[Stdcall]<IntPtr, byte*, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 12))(dev, p, (IntPtr)a.Length, IntPtr.Zero, &s), "Vertex shader"); vertex = s;
-        fixed (byte* p = b) Ok(((delegate* unmanaged[Stdcall]<IntPtr, byte*, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 15))(dev, p, (IntPtr)b.Length, IntPtr.Zero, &s), "Pixel shader"); pixel = s;
+        byte[] a = Code(name + "-vs"); IntPtr s;
+        fixed (byte* p = a) Ok(((delegate* unmanaged[Stdcall]<IntPtr, byte*, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 12))(dev, p, (IntPtr)a.Length, IntPtr.Zero, &s), "Vertex shader"); vertex = s; pixel = Pixel(other ?? name + "-fs");
     }
+    IntPtr Pixel(string name) { byte[] b = Code(name); IntPtr s; fixed (byte* p = b) Ok(((delegate* unmanaged[Stdcall]<IntPtr, byte*, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 15))(dev, p, (IntPtr)b.Length, IntPtr.Zero, &s), "Pixel shader"); return s; }
     static byte[] Code(string name) { using (var r = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) using (var m = new MemoryStream()) { r.CopyTo(m); return m.ToArray(); } }
     void Reset()        // the graphics driver was updated or crashed: start over
     {
         foreach (var t in targets) Free(t);
         targets.Clear(); if (glow != null) { Free(glow); glow = null; }
-        Release(ref sparkVs); Release(ref sparkPs); Release(ref cbView); Release(ref cbSparks); Release(ref blend); Release(ref cbU); Release(ref cbP); Release(ref vs); Release(ref ps); Release(ref ctx); Release(ref dev); Create();
+        Release(ref sparkVs); Release(ref sparkPs); Release(ref cbView); Release(ref cbSparks); Release(ref blend); Release(ref cbU); Release(ref cbP); Release(ref vs); Release(ref plain); Release(ref plainEdges); Release(ref ps); Release(ref edges); Release(ref ctx); Release(ref dev); Create();
     }
     IntPtr Buffer(int size)
     {
         var d = new Buf { size = (size + 15) / 16 * 16, bind = 4 }; IntPtr p;
         Ok(((delegate* unmanaged[Stdcall]<IntPtr, Buf*, IntPtr, IntPtr*, int>)Fn(dev, 3))(dev, &d, IntPtr.Zero, &p), "Buffer"); return p;
     }
-    static void Free(Target t) { Release(ref t.rtv); Release(ref t.tex); Release(ref t.staging); }
+    static void Free(Target t) { Release(ref t.rtv); Release(ref t.tex); Release(ref t.staging); Release(ref t.firstRtv); Release(ref t.firstView); Release(ref t.first); }
     Target For(int w, int h)
     {
         var t = targets.Find(x => x.w == w && x.h == h);
         if (t == null)
         {
             if (targets.Count >= 6) { targets.Sort((a, b) => a.used.CompareTo(b.used)); Free(targets[0]); targets.RemoveAt(0); }
-            t = Make(w, h); targets.Add(t);
+            t = Make(w, h, true); targets.Add(t);
         }
         t.used = ++clock; return t;
     }
-    Target Make(int w, int h)
+    Target Make(int w, int h, bool twice = false)
     {
         var t = new Target { w = w, h = h }; IntPtr p;
         try
@@ -101,6 +101,10 @@ sealed unsafe class Renderer
             d.usage = 3; d.bind = 0; d.cpu = 0x20000;                                                                  // staging, readable
             Ok(make(dev, &d, IntPtr.Zero, &p), "Readback texture"); t.staging = p;
             Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 9))(dev, t.tex, IntPtr.Zero, &p), "Render target"); t.rtv = p;
+            if (!twice) return t;
+            d.usage = 0; d.bind = 0x20 | 0x8; d.cpu = 0; Ok(make(dev, &d, IntPtr.Zero, &p), "First texture"); t.first = p;                // render target and shader input
+            Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 9))(dev, t.first, IntPtr.Zero, &p), "First target"); t.firstRtv = p;
+            Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 7))(dev, t.first, IntPtr.Zero, &p), "First view"); t.firstView = p;
             return t;
         }
         catch (InvalidOperationException) { Free(t); throw; }
@@ -116,26 +120,31 @@ sealed unsafe class Renderer
     }
     bool Try(RigFrame f, Surface to, float scale, float ox, float oy)
     {
-        var u = f.u; int n = Math.Min(Rig.Most, f.prims.Count);
-        u.view.x = scale; u.view.y = to.h; u.view.z = n; u.headC.x -= ox; u.headC.y -= oy;
+        var u = f.u; int n = Math.Min(Rig.Most, f.prims.Count); bool simple = u.p1.x < (int)Pattern.galaxy && u.p3.w < (int)Hat.visor && u.hat.w < (int)Accessory.neon && u.warp.x == 0 && u.warp.y == 0 && u.warp.z == 0 && u.warp.w == 0;
+        u.view.x = scale; u.view.y = to.h; u.view.z = n; u.headC.x -= ox; u.headC.y -= oy; u.mid.x -= ox; u.mid.y -= oy;
         Prim* pr = stackalloc Prim[Rig.Most];
         for (int i = 0; i < n; i++)
         {
             var q = f.prims[i];
-            q.a.x -= ox; q.a.y -= oy; q.b.x -= ox; q.b.y -= oy; q.sh.x -= ox; q.sh.y -= oy; q.sh.z -= ox; q.sh.w -= oy; pr[i] = q;
+            q.a.x -= ox; q.a.y -= oy; q.b.x -= ox; q.b.y -= oy; q.sh.x -= ox; q.sh.y -= oy; q.sh.z -= ox; q.sh.w -= oy; pr[i] = q; simple &= q.info.x < (int)Part.paint;
         }
+        if (!simple && ps == IntPtr.Zero) { ps = Pixel("cat-fs"); edges = Pixel("cat-edges"); } IntPtr first = simple ? plain : ps, second = simple ? plainEdges : edges;
         Target t; try { t = For(to.w, to.h); } catch (InvalidOperationException) { return false; }
         var update = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, void*, uint, uint, void>)Fn(ctx, 48);
         update(ctx, cbU, 0, IntPtr.Zero, &u, 0, 0); update(ctx, cbP, 0, IntPtr.Zero, pr, 0, 0);
-        IntPtr rtv = t.rtv; IntPtr* cbs = stackalloc IntPtr[2]; cbs[0] = cbU; cbs[1] = cbP;
+        IntPtr rtv = t.firstRtv; IntPtr* cbs = stackalloc IntPtr[2]; cbs[0] = cbU; cbs[1] = cbP;
         var v = new Viewport { w = to.w, h = to.h, max = 1 };
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, IntPtr, void>)Fn(ctx, 33))(ctx, 1, &rtv, IntPtr.Zero);
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, Viewport*, void>)Fn(ctx, 44))(ctx, 1, &v);
         ((delegate* unmanaged[Stdcall]<IntPtr, int, void>)Fn(ctx, 24))(ctx, 4);
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, uint, void>)Fn(ctx, 11))(ctx, vs, IntPtr.Zero, 0);
-        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, uint, void>)Fn(ctx, 9))(ctx, ps, IntPtr.Zero, 0);
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, uint, void>)Fn(ctx, 9))(ctx, first, IntPtr.Zero, 0);
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, void>)Fn(ctx, 16))(ctx, 0, 2, cbs);
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, void>)Fn(ctx, 13))(ctx, 3, 0);
+        // The second round looks at the first one, and draws again where there are edges.
+        IntPtr seen = t.firstView, none = IntPtr.Zero; rtv = t.rtv; ((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, IntPtr, void>)Fn(ctx, 33))(ctx, 1, &rtv, IntPtr.Zero);
+        ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, void>)Fn(ctx, 8))(ctx, 0, 1, &seen); ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, uint, void>)Fn(ctx, 9))(ctx, second, IntPtr.Zero, 0);
+        ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, void>)Fn(ctx, 13))(ctx, 3, 0); ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, void>)Fn(ctx, 8))(ctx, 0, 1, &none);
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, void>)Fn(ctx, 47))(ctx, t.staging, t.tex);
         Mapped m;
         if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, int, uint, Mapped*, int>)Fn(ctx, 14))(ctx, t.staging, 0, 1, 0, &m) < 0) return false;

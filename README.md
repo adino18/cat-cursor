@@ -47,6 +47,16 @@ Leave the mouse alone for a few seconds and your cat starts to play. Pick its to
 
 On Windows there are five more: a football, a laser dot, a butterfly, bubbles and a bone.
 
+![A drone, a slime on the head, a game controller, a hoverboard, a little UFO, a magic star and a sword of light](docs/toys-new.png)
+
+And seven that are as solid as the animals themselves: a drone to catch, a slime that ends up on your cat's head, a game controller, a hoverboard, a little UFO that takes your cat along for a moment, a magic star, and a sword of light in the colour of the character's power.
+
+## Getting around (Windows only for now)
+
+![Bicycle, robot vacuum, hoverboard, go-kart, flying broom, magic carpet, little cloud, rocket, paper plane, shopping cart, blink, portal, afterimages, rainbow trail, petals](docs/rides.png)
+
+Your cat doesn't have to run after the mouse. In the **Cursor** tab you can give it a bicycle, a robot vacuum, a hoverboard, a go-kart, a flying broom, a magic carpet, a little cloud, a rocket, a paper plane or a shopping cart. It gets on for longer ways and puts it away when it arrives. Or let it blink from place to place, jump through a portal, or leave afterimages, a rainbow or petals behind. **Surprise me** takes another one every time.
+
 ## 12 characters
 
 ![The built-in characters](docs/characters.png)
@@ -63,11 +73,23 @@ The panda, penguin, phoenix, dragon and eastern dragon each have their own body,
 
 The tiger, leopard, lion, wolf, husky and red panda have their own coat, ears, tail and voice. They don't open in the Mac app yet either.
 
+## Outfits (Windows only for now)
+
+![Eighteen characters in costume](docs/outfits.png)
+
+One click puts on a whole outfit: neon city, astronaut, robot, streamer, knight, pilot, school uniform, magic fairy, samurai, ninja, angel, little devil, shark, frog at the pool, pirate captain, chef, viking, mushroom, detective, dinosaur, bumblebee or golden king. Some change the coat too, or bring a power. **Without** gives the old look back. Everybody can wear all 22, and 18 characters are dressed up already.
+
+## 12 special coats (Windows only for now)
+
+![Galaxy, neon circuit, hologram, lava, crystal, 8-bit, candy, skeleton, robot, cherry blossom, pure gold and bee stripes](docs/coats.png)
+
+Galaxy, neon circuit, hologram, lava, crystal, 8-bit, candy, skeleton, robot, cherry blossom, pure gold and bee stripes, for every animal and in your own colours. Many of them move: stars twinkle, light runs along the circuit, lava breathes.
+
 ## Hats and clothes (Windows only for now)
 
 ![Ten characters in hats and clothes](docs/wardrobe.png)
 
-Everybody can wear something on the head and something on the body at the same time, each in any colour. There is a Santa hat, a crown, a Vietnamese leaf hat, a beanie, a cap, a wizard hat, a flower crown, headphones and sunglasses; and a collar, a bow, a cape, a scarf, a sweater, a hoodie, a star shirt, overalls and a dress. You find them in the settings, behind the bow. The Mac app doesn't know the new ones yet.
+Everybody can wear something on the head and something on the body at the same time, each in any colour. There is a Santa hat, a crown, a Vietnamese leaf hat, a beanie, a cap, a wizard hat, a flower crown, headphones and sunglasses; and a collar, a bow, a cape, a scarf, a sweater, a hoodie, a star shirt, overalls and a dress. Every hat and piece of clothing from the outfits can be worn on its own as well, which makes 28 hats and 25 things to wear. You find them in the settings, behind the bow. The Mac app doesn't know the new ones yet.
 
 ## 6 superheroes
 
@@ -113,7 +135,7 @@ On Windows, they are a display case: the lights take the colour of whoever stand
 | `Play.swift` | The two designs of the settings, and the Mac menu |
 | `Lang.swift` | Languages, with one file each in `Languages/` |
 
-The Windows version is in `windows/` (C#, no extra packages). `Creatures.cs` has the birds and dragons, `Wardrobe.cs` the hats and clothes. `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
+The Windows version is in `windows/` (C#, no extra packages). `Creatures.cs` has the birds and dragons; `Wardrobe.cs`, `Tech.cs`, `Tales.cs` and `Fun.cs` the hats and clothes, `Costumes.cs` the outfits made of them; `Gear.cs` the solid toys, `Rides.cs` and `Travel.cs` the ways to get around; `cat.hlsl` draws it all. `--wardrobetest <folder> hat=samurai+wear=kimono coat=lava ride=rocket` makes pictures of anything on every animal. `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
 
 On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
 

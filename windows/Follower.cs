@@ -25,18 +25,21 @@ sealed class Follower
     public double distance;             // points to keep between the paws and the pointer
     public bool allowSleep = true;
     public Plaything toy = Plaything.none;      // what it plays with when nothing happens
+    public Ride ride = Ride.none;               // how it gets around
+    public readonly Hop hop = new Hop(); public P2? left, came;       // blink and portal; and for the one frame where it happens, where it left and where it came out
+    double parked = 9, rest;
     public double calm; double playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
     public double shrink = 1, idle, gap;
     public Act? cue;                    // set for the one frame where a move with a sound begins
     P2? last, trail, downAt;            // trail: dragged behind the pointer like a leash, so the cat faces where it is going
     P2? post;                           // where the paws are when the cat keeps its distance: a second leash, as long as that distance
     double velocity, scrollIdle = 9, dirX, runX, runStart, clock, cooldown, nextStretch = 14;
-    float wanted = -2.3f; bool dragging;
+    float wanted = -2.3f; bool dragging, fresh = true;
     readonly List<(double at, double speed)> reversals = new List<(double, double)>();
 
     public void step(double dt, MouseSample m)
     {
-        clock += dt; cooldown -= dt; cue = null;
+        clock += dt; cooldown -= dt; rest -= dt; cue = null; left = came = null;
         var from = last ?? m.p; last = m.p;
         double dx = m.p.x - from.x, moved = hypot(dx, m.p.y - from.y), wasIdle = idle;
         if (moved > 0.5 || m.leftClicks + m.rightClicks + m.otherClicks > 0 || m.scroll != 0) idle = 0; else idle += dt;
@@ -96,6 +99,11 @@ sealed class Follower
         gap = dist;
         // Busy spinning or purring: stay put, but glide along if the pointer leaves.
         double pullIn = locked ? Math.Max(0, 1 - 90 / Math.Max(err, 1)) : 1;
+        // Blink and portal: from far away it doesn't run, it is simply there. In between it stands still.
+        if (parked > 1.5) fresh = true; if (anim.rideShow == 0 && !hop.Busy) { if (ride != Ride.any) anim.ride = ride; else if (fresh && err > 9 * k) { anim.ride = ride.Pick(); fresh = false; } }      // a surprise is another one after every rest
+        if (!hop.Busy && !locked && !m.left && rest <= 0 && anim.ride.Jumps() && err > (anim.ride == Ride.blink ? 125 : 165) * k) { hop.t = 0; hop.ride = anim.ride; left = pos; pullIn = 0; }
+        else if (hop.Busy) { bool over = hop.Step(dt); if (over) { anim.heading = wanted; g = Rig.ProjectGround(cos(wanted) * 33, sin(wanted) * 33); pos = new P2(m.p.x - ax - g.x * k, m.p.y - ay - (g.y * k - 1)); ex = ey = err = 0; came = pos; } else if (hop.t >= 0 && hop.t < Hop.Out(hop.ride)) pullIn = 0; if (!hop.Busy) rest = 0.10; }
+        anim.warp = hop.Warp;
         if (pullIn > 0)
         {
             double f = (1 - Math.Exp(-(m.left ? 22.0 : 11.0) * dt)) * pullIn;
@@ -144,9 +152,12 @@ sealed class Follower
         else if (idle > 6) { if (idle > nextStretch) { nextStretch = idle + random(14, 24); anim.play(Act.stretch, true); } else anim.play(Act.sit); }
         else anim.play(Act.idle);
 
+        // A vehicle is only worth getting on for a longer way, and stays for a moment after it.
+        if (anim.ride.Vehicle() && (anim.act == Act.run || anim.act == Act.walk) && (unit > 150 || anim.riding && unit > 14)) parked = 0; else parked += dt;
+        anim.riding = anim.ride.Vehicle() && ride != Ride.none && parked < 0.32 && (anim.act == Act.run || anim.act == Act.walk || anim.act == Act.idle); if (!anim.ride.Vehicle() && unit > 26) parked = 0; anim.speed = (float)Math.Min(unit, 700); if (hop.Busy) anim.play(Act.run);
         anim.gait = anim.act == Act.run ? (float)Math.Min(3.4, Math.Max(2, unit / 120)) : (float)Math.Min(2.6, Math.Max(1.1, unit / 55));
         if (m.scroll != 0) anim.rollSpeed = clamp((float)Math.Abs(m.scroll) * 1.1f + 4, 4, 16) * (m.scroll > 0 ? -1 : 1);
         anim.step((float)dt);
     }
-    public void jump(P2 p) { pos = p; last = p; trail = post = null; }
+    public void jump(P2 p) { pos = p; last = p; trail = post = null; hop.t = -1; }
 }
