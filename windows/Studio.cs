@@ -605,7 +605,7 @@ sealed class Studio : Window
         void Press(Button b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         foreach (var m in moves) { Press(m.Value); yield return "move " + m.Key; }
         for (int i = Cursor; i >= 0; i--) { Press(sections[i]); yield return i == Cursor ? "cursor tab" : "tab " + Sections[i].icon; } Press(bone); yield return "bones on"; Press(bone); yield return "bones off";
-        foreach (var t in tiles.ToList()) { Press(t.button); yield return "style " + model.Current.name; }
+        const int face = 3; foreach (var t in tiles.ToList()) { if (tab != face) Tab(face); Press(t.button); yield return "style " + model.Current.name; }        // a tab without pictures: drawing every animal again for each of them took two thirds of the whole test. ClickForm looks at those
     }
 }
 
