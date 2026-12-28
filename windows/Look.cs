@@ -65,7 +65,7 @@ sealed class Mood
     {
         string id = s.emoji + "|" + s.imageFile; if (seen.TryGetValue(id, out var hit)) return hit;
         double r = 0, g = 0, b = 0, n = 0;
-        using (var p = Studio.ThumbPicture(s, 40)) for (int y = 0; y < p.Height; y += 2) for (int x = 0; x < p.Width; x += 2) { var c = p.GetPixel(x, y); double w = Chroma(Color.FromRgb(c.R, c.G, c.B)) * c.A / 255.0; r += c.R * w; g += c.G * w; b += c.B * w; n += w; }
+        using (var p = Still.Thumb(s, 40)) for (int y = 0; y < p.Height; y += 2) for (int x = 0; x < p.Width; x += 2) { var c = p.GetPixel(x, y); double w = Chroma(Color.FromRgb(c.R, c.G, c.B)) * c.A / 255.0; r += c.R * w; g += c.G * w; b += c.B * w; n += w; }
         return seen[id] = n < 0.5 ? Of(s.accent) : Color.FromRgb((byte)(r / n), (byte)(g / n), (byte)(b / n));
     }
 

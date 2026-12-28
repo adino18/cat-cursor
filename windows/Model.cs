@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Web.Script.Serialization;
 using Microsoft.Win32;
@@ -61,9 +62,12 @@ sealed class Model
     public event Action Changed;                    // the style, or the list of styles
     public event Action Toggled, Spoke;             // Spoke: another language was chosen
     Timer saving;
+    /// The other half of the app while the settings window is open, see Link. `guest`: this is the window's half, which never touches the files.
+    public Link link; readonly bool guest;
 
-    public Model()
+    public Model(bool guest = false)
     {
+        this.guest = guest; if (guest) return;      // it is told everything
         var js = new JavaScriptSerializer(); string s = Path.Combine(Store.Folder, "settings.json"), l = Path.Combine(Store.Folder, "styles.json");
         try { if (File.Exists(s)) set = js.Deserialize<Settings>(File.ReadAllText(s)) ?? set; } catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is IOException) { }
         set.size = Math.Max(36, Math.Min(150, set.size)); set.distance = Math.Max(0, Math.Min(200, set.distance)); set.opacity = Math.Max(0.3, Math.Min(1, set.opacity)); set.soundVolume = Math.Max(0.05, Math.Min(1, set.soundVolume));
@@ -101,16 +105,36 @@ sealed class Model
         var around = Lang.L("edit.copyName").Split(new[] { "{name}" }, StringSplitOptions.None); string a = around[0], b = around[around.Length - 1];
         return (a + b) != "" && n.StartsWith(a, StringComparison.Ordinal) && n.EndsWith(b, StringComparison.Ordinal) && n.Length > a.Length + b.Length ? n : Lang.L("edit.copyName", "name", n);
     }
-    public void Speak(string id) { set.language = id; Lang.Use(id); SaveSoon(); Spoke?.Invoke(); }
+    public void Speak(string id) { set.language = id; Lang.Use(id); link?.Again(nameof(Settings.language)); SaveSoon(); Spoke?.Invoke(); }
     public void Remove(Style s) { custom.RemoveAll(x => x.id == s.id); if (set.selected == s.id) set.selected = "midnight"; Touch(); }
     public void UsePicture(string file) { string n = NewId() + Path.GetExtension(file); File.Copy(file, Path.Combine(Store.Folder, n)); Edit(s => { s.animal = Animal.picture; s.imageFile = n; }); }
 
     public void Toggle(bool on) { if (set.enabled == on) return; set.enabled = on; SaveSoon(); Toggled?.Invoke(); }
     public void Sound(Act a) { if (set.sounds) Sounds.Play(a, now.animal, set.soundVolume); }
 
-    public void SaveSoon() { if (saving == null) saving = new Timer(_ => Save()); saving.Change(400, Timeout.Infinite); }
+    static readonly FieldInfo[] Parts = typeof(Settings).GetFields(BindingFlags.Public | BindingFlags.Instance); const string Own = "styles";
+    /// Every setting, and the list of own styles, each as a text of its own.
+    public Dictionary<string, string> State()
+    {
+        var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; var d = Parts.ToDictionary(p => p.Name, p => js.Serialize(p.GetValue(set)));
+        d[Own] = js.Serialize(custom.Select(s => s.ToJson()).ToArray()); return d;
+    }
+    /// Something was changed in the other half. `set` stays the same object, because the window holds on to it.
+    public void Take(Dictionary<string, string> d)
+    {
+        var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; bool was = set.enabled;
+        foreach (var p in Parts) if (d.TryGetValue(p.Name, out var v)) p.SetValue(set, js.Deserialize(v, p.FieldType));
+        if (d.TryGetValue(Own, out var l)) { var own = js.Deserialize<List<Dictionary<string, object>>>(l).Select(Style.FromJson).ToList(); lock (custom) { custom.Clear(); custom.AddRange(own); } }
+        bool look = d.ContainsKey(Own) || d.ContainsKey(nameof(Settings.selected)), spoke = d.ContainsKey(nameof(Settings.language));
+        if (look) { now = Find(); Accent = Yarn(now); }
+        if (spoke) { if (set.language.StartsWith("added/")) Lang.Reload(); Lang.Use(set.language); }
+        SaveSoon(); if (look) Changed?.Invoke(); if (spoke) Spoke?.Invoke(); if (set.enabled != was) Toggled?.Invoke();
+    }
+
+    public void SaveSoon() { link?.Soon(); if (guest) return; if (saving == null) saving = new Timer(_ => Save()); saving.Change(400, Timeout.Infinite); }
     public void Save()
     {
+        if (guest) { link?.Send(); return; }
         lock (custom) try { Store.Write("settings.json", set); Store.Write("styles.json", custom.ToArray().Select(s => s.ToJson()).ToArray()); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }        // disk full or locked: try again at the next change
     }

@@ -46,6 +46,7 @@ static class Still
     /// A crest, horns, a mane or a tall hat need more room around the head.
     static bool Crowned(Style s) => s.animal == Animal.phoenix || Style.Drake(s.animal) || Style.Fits[s.hat].tall;
     /// The part of the canvas that a small picture shows. Always square.
+    public static Bitmap Thumb(Style s, int px) => Image(s, heading: -2.2f, scale: px / ThumbArea(s).Width + 0.0001f, crop: ThumbArea(s));
     public static RectangleF ThumbArea(Style s) => s.animal == Animal.picture ? new RectangleF(52, 40, 136, 136) : s.animal == Animal.loong ? new RectangleF(42, 36, 164, 164) : Crowned(s) ? new RectangleF(48, 36, 152, 152) : new RectangleF(52, 38, 142, 142);
 
     /// The head and body of somebody who sits, about 104 units wide.

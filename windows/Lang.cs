@@ -51,6 +51,8 @@ static class Lang
                 try { l.Add(new Language(File.ReadAllText(f), "added/" + Path.GetFileName(f), f, English.texts)); } catch (Exception e) when (e is Language.Problem || e is IOException || e is UnauthorizedAccessException) { }
         return new[] { English }.Concat(l.OrderBy(x => x.name, StringComparer.CurrentCultureIgnoreCase)).ToList();
     }
+    /// The settings window added a file.
+    public static void Reload() => All = Load();
     /// "" follows the computer.
     public static void Use(string id) => now = All.Find(l => l.id == id) ?? Match(CultureInfo.CurrentUICulture.Name) ?? English;
 

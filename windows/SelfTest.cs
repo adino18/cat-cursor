@@ -116,7 +116,30 @@ static class SelfTest
         var aged = js.Deserialize<Settings>("{\"selected\":\"fox\",\"size\":90}"); Check("settings from an older version still open", aged.selected == "fox" && aged.powers == PowerLevel.auto && aged.distance == 0 && aged.hideFull && aged.language == "" && Toys.Read(aged.toy) == Plaything.yarn && Rides.Read(aged.ride) == Ride.none); var dim = new Model(); dim.set.powers = PowerLevel.off; Check("a ride is seen with the powers off", dim.Level == PowerLevel.off && dim.RideLevel != PowerLevel.off); dim.set.powers = PowerLevel.light; Check("and lighter with light powers", dim.RideLevel == PowerLevel.light); Check("an unknown ride is none", Rides.Read("submarine") == Ride.none && Rides.Read(null) == Ride.none);
         Check("automatic powers", Model.LevelFor(PowerLevel.auto, true) == PowerLevel.light && Model.LevelFor(PowerLevel.auto, false) == PowerLevel.full && Model.LevelFor(PowerLevel.full, true) == PowerLevel.full && Model.LevelFor(PowerLevel.off, false) == PowerLevel.off);
         Colours(); Heroes(js); Outfits(js); Creatures(); Levels(); PointerTests(); FullScreen();
-        File.WriteAllText(path, log.ToString()); return ok;
+        Halves(); File.WriteAllText(path, log.ToString()); return ok;
+    }
+
+    /// The cat and its window, tied together as they are when they are two processes.
+    static void Halves()
+    {
+        var todo = new System.Collections.Concurrent.ConcurrentQueue<Action>(); bool Until(Func<bool> f) => SpinWait.SpinUntil(() => { while (todo.TryDequeue(out var a)) a(); return f(); }, 5000);
+        var cat = new Model(); cat.set.sounds = false; foreach (var x in cat.custom.ToList()) cat.Remove(x); cat.Select("fox"); cat.Edit(x => x.name = "F\u00FCchslein \u732B\n2"); cat.set.Look("katana", l => l.tilt = 30); cat.set.powers = PowerLevel.light; cat.Save();
+        var window = new Model(true); string file = Path.Combine(Store.Folder, "settings.json");
+        using (var a1 = new System.IO.Pipes.AnonymousPipeServerStream()) using (var a2 = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, a1.ClientSafePipeHandle))
+        using (var b1 = new System.IO.Pipes.AnonymousPipeServerStream()) using (var b2 = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, b1.ClientSafePipeHandle))
+        {
+            var plain = new UTF8Encoding(false); bool Same() { var p = cat.State(); var q = window.State(); return p.All(x => q[x.Key] == x.Value); }
+            var here = cat.link = new Link(cat, new StreamReader(b2, plain), new StreamWriter(a1, plain), todo.Enqueue); var there = new Link(window, new StreamReader(a2, plain), new StreamWriter(b1, plain), todo.Enqueue);
+            here.Send(); Check("the window is told everything", there.First() && Same() && window.Current.Key == cat.Current.Key && window.set.powers == PowerLevel.light && window.set.LookOf("katana").tilt == 30); window.link = there; here.Start(); there.Start();
+            var held = cat.set; int changed = 0, toggled = 0, spoke = 0; cat.Changed += () => changed++; cat.Toggled += () => toggled++; cat.Spoke += () => spoke++; string said = null; bool ended = false; here.Said += w => said = w; here.Ended += () => ended = true;
+            for (int i = 40; i <= 120; i++) { window.set.size = i; window.SaveSoon(); } Check("a slider moves the cat", Until(() => cat.set.size == 120) && cat.set == held && changed == 0);
+            window.set.opacity = 0.5; window.SaveSoon(); cat.Toggle(!cat.set.enabled); cat.Select("bear"); Check("two changes at once both stay", Until(() => cat.set.opacity == 0.5 && window.set.selected == "bear" && window.set.enabled == cat.set.enabled && Same()), window.set.selected);
+            toggled = changed = 0; window.Toggle(!window.set.enabled); Check("the switch works from the window", Until(() => toggled == 1) && cat.set.enabled == window.set.enabled); window.Edit(x => x.fur = "3366FF"); Check("so does painting", Until(() => changed > 0 && cat.Current.fur == "3366FF") && cat.custom.Count == 2);
+            window.Speak("de"); window.Speak("de"); Check("and the language", Until(() => spoke > 0 && cat.set.language == "de")); window.Speak("en"); Until(() => cat.set.language == "en");
+            here.Send("show"); there.Said += w => there.Send("here"); Check("a word gets an answer", Until(() => said == "here")); Until(Same); Thread.Sleep(60); Until(() => true); Check("then it is quiet", Same());
+            cat.Save(); var before = File.ReadAllText(file); window.set.size = 77; window.Save(); there.Finish(); Check("only the cat's side writes the files", File.ReadAllText(file) == before); b1.Dispose(); Check("the last change arrives, then the end", Until(() => ended) && cat.set.size == 77);
+        }
+        cat.link = null; cat.Save(); Thread.Sleep(500); var again = new Model(); Check("and all of it is kept", again.set.size == 77 && again.custom.Count == 2 && again.Current.fur == "3366FF");
     }
 
     /// Taking something off has to bring back exactly what was there before.

@@ -182,7 +182,6 @@ sealed class Studio : Window
             try { var s = BitmapSource.Create(b.Width, b.Height, res, res, PixelFormats.Pbgra32, null, d.Scan0, d.Stride * d.Height, d.Stride); s.Freeze(); return s; } finally { b.UnlockBits(d); }
         }
     }
-    public static System.Drawing.Bitmap ThumbPicture(Style s, int px) => Still.Image(s, heading: -2.2f, scale: px / Still.ThumbArea(s).Width + 0.0001f, crop: Still.ThumbArea(s));
     /// Small pictures are made one after another between other things, so the window answers at once, also on a computer without a graphics card. Those of the open tab go first.
     readonly Queue<(Image to, Func<BitmapSource> make)> forTiles = new Queue<(Image, Func<BitmapSource>)>(), forShelf = new Queue<(Image, Func<BitmapSource>)>(); bool drawing;
     void Soon(Queue<(Image to, Func<BitmapSource> make)> list, Image to, Func<BitmapSource> make) { list.Enqueue((to, make)); if (drawing) return; drawing = true; Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(Make)); }
@@ -195,7 +194,7 @@ sealed class Studio : Window
     {
         if (thumbs.TryGetValue(s.Key, out var hit)) return hit;
         if (thumbs.Count > 150) thumbs.Clear();
-        return thumbs[s.Key] = Source(ThumbPicture(s, 168));
+        return thumbs[s.Key] = Source(Still.Thumb(s, 168));
     }
     static readonly Dictionary<string, BitmapSource> minis = new Dictionary<string, BitmapSource>();
     /// `close` is for hats and clothes: it sits and faces you, without its tail, so they can be told apart.
@@ -203,7 +202,7 @@ sealed class Studio : Window
     static BitmapSource Mini(Style s, bool close = false)
     {
         string key = MiniKey(s, close); if (minis.TryGetValue(key, out var hit)) return hit; if (minis.Count > 300) minis.Clear();
-        return minis[key] = Source(close && s.animal != Animal.picture ? Still.Image(s, Act.sit, 0.8f, -1.95f, 1, Still.CloseArea(s), 0, tweak: p => { p.eyeOpen = 1; p.earBack = 0; return p; }) : ThumbPicture(s, 104));
+        return minis[key] = Source(close && s.animal != Animal.picture ? Still.Image(s, Act.sit, 0.8f, -1.95f, 1, Still.CloseArea(s), 0, tweak: p => { p.eyeOpen = 1; p.earBack = 0; return p; }) : Still.Thumb(s, 104));
     }
 
     static string Kind(Skin s)
