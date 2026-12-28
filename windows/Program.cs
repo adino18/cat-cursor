@@ -37,6 +37,7 @@ static class Program
             if (After("--pointermoves") is string moves) { PointerFilm.Moves(moves); return 0; }
             if (After("--icon") is string icon) { Still.Ico(Style.Builtins[0], icon); return 0; }
             if (After("--logictest") is string log) return SelfTest.Logic(log) ? 0 : 1;
+            if (After("--flocktest") is string herd) return SelfTest.Flocking(herd) ? 0 : 1;
             if (After("--screentest") is string shots) return SelfTest.Screen(shots) ? 0 : 1;
             if (After("--playtest") is string games) return SelfTest.PlayScreen(games) ? 0 : 1;
             if (After("--herotest") is string live) return SelfTest.HeroScreen(live) ? 0 : 1;
@@ -112,7 +113,7 @@ sealed class Tray : NativeWindow, IDisposable
     public Tray(Model m, Overlay o, Action<Action> post)
     {
         model = m; overlay = o; this.post = post; CreateHandle(new CreateParams());
-        Native.RegisterHotKey(Handle, 1, 0x4000 | 1 | 2 | 4, 'C');       // Ctrl + Alt + Shift + C
+        Native.RegisterHotKey(Handle, 1, 0x4000 | 1 | 2 | 4, 'C'); Native.RegisterHotKey(Handle, 2, 0x4000 | 1 | 2 | 4, 'X');       // Ctrl + Alt + Shift + C, and X for a show
         icon = new NotifyIcon { Text = "Cat Cursor", ContextMenuStrip = new ContextMenuStrip { ImageScalingSize = new Size(28, 28) } };
         MenuLook.Dress(icon.ContextMenuStrip);
         icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OpenStudio(); };
@@ -121,10 +122,13 @@ sealed class Tray : NativeWindow, IDisposable
     }
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == 0x312) model.Toggle(!model.set.enabled);
+        if (m.Msg == 0x312) { if (m.WParam == (IntPtr)2) Perform(Stunt.none); else model.Toggle(!model.set.enabled); }
         if (m.Msg == 0x16 && m.WParam != IntPtr.Zero) { overlay.Stop(); model.Save(); }     // Windows is shutting down, and may end the app right after this
         base.WndProc(ref m);
     }
+
+    /// A show, or any of them.
+    void Perform(Stunt s) { var all = Theatre.All; overlay.Perform(s != Stunt.none ? s : all[Math.Min(all.Length - 1, (int)M.random(0, all.Length))]); }
 
     /// The icon follows the chosen style.
     void Draw()
@@ -149,7 +153,9 @@ sealed class Tray : NativeWindow, IDisposable
             if (there.Length > 0) Item(Lang.L("menu.toysAway"), null, overlay.TidyUp); list.Items.Add(new ToolStripSeparator());
             foreach (var k in Toys.Thrown) Item(Lang.L("toy." + k), Toys.Tile(k), () => overlay.Toss(k), there.Contains(k));
         };
-        l.Add(toys);
+        l.Add(toys); var shows = new ToolStripMenuItem(Lang.L("stunt.title")) { Enabled = model.set.enabled }; MenuLook.Dress(shows.DropDown); shows.DropDownItems.Add(new ToolStripMenuItem(Lang.L("toy.any"), null, (s, e) => Perform(Stunt.none)) { ShortcutKeyDisplayString = "Ctrl+Alt+Shift+X" });
+        foreach (var part in new[] { Theatre.Funny, Theatre.Cool }) { shows.DropDownItems.Add(new ToolStripSeparator()); foreach (var x in part) shows.DropDownItems.Add(new ToolStripMenuItem(Lang.L("stunt." + x), null, (s, e) => Perform(x))); } l.Add(shows);
+        Add(Lang.L("flock.title"), () => { model.set.flock = !model.set.flock; model.SaveSoon(); }, model.set.flock, null, model.set.enabled);
         Add(Lang.L("menu.sounds"), () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds); l.Add(new ToolStripSeparator());
         Add(Lang.L("menu.customize"), OpenStudio); Add(Lang.L("menu.quit"), Application.ExitThread);
     }
@@ -158,9 +164,9 @@ sealed class Tray : NativeWindow, IDisposable
         // Windows only lets a window come to the front if the program that was just clicked allows it
         if (studio != null) { Native.AllowSetForegroundWindow(-1); asked = true; studio.Send("show"); return; }
         asked = false; var p = Process.Start(new ProcessStartInfo(Program.Exe, "--studio") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 }); Native.AllowSetForegroundWindow(p.Id);
-        studio = model.link = new Link(model, p.StandardOutput, new StreamWriter(p.StandardInput.BaseStream, new UTF8Encoding(false)), post); studio.Said += word => asked = false;
+        studio = model.link = new Link(model, p.StandardOutput, new StreamWriter(p.StandardInput.BaseStream, new UTF8Encoding(false)), post); studio.Said += word => { asked = false; if (word.StartsWith("stunt:")) Perform(Flock.Read<Stunt>(word.Substring(6))); };
         studio.Ended += () => { studio = model.link = null; p.Dispose(); if (asked) OpenStudio(); };        // asked: it was just closing when somebody wanted it back
         studio.Send(); studio.Start();
     }
-    public void Dispose() { Native.UnregisterHotKey(Handle, 1); icon.Visible = false; icon.Dispose(); DestroyHandle(); }
+    public void Dispose() { Native.UnregisterHotKey(Handle, 1); Native.UnregisterHotKey(Handle, 2); icon.Visible = false; icon.Dispose(); DestroyHandle(); }
 }

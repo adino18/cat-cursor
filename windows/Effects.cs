@@ -10,6 +10,7 @@ static class Effects
     static readonly FontFamily Bubble = new[] { "Comic Sans MS", "Segoe Print", "Segoe UI Black", "Segoe UI" }.Select(n => { try { return new FontFamily(n); } catch (ArgumentException) { return null; } }).FirstOrDefault(f => f != null) ?? FontFamily.GenericSansSerif;
 
     /// The hand-written font only knows European letters, and GDI+ doesn't look for others by itself.
+    public static FontFamily Letters(string s) => BubbleFor(s);
     static FontFamily BubbleFor(string s)
     {
         foreach (char c in s ?? "")
@@ -104,6 +105,21 @@ static class Effects
         }
     }
 
+    static readonly FontFamily Plain = new[] { "Segoe UI Semibold", "Segoe UI" }.Select(n => { try { return new FontFamily(n); } catch (ArgumentException) { return null; } }).FirstOrDefault(f => f != null) ?? FontFamily.GenericSansSerif;
+    /// Its name, over everything but the tail. `size` is the height of the letters and `room` what the picture shows, both in canvas units.
+    public static void Name(Graphics g, Animator a, RigFrame f, string name, float size, RectangleF room, bool picture)
+    {
+        if (a.act == Act.meow) { a.tag = -1; return; }        // there is the speech bubble
+        float top = picture ? 140 + a.pose.lift : 0; if (!picture) foreach (var p in f.prims) if ((int)p.info.x != (int)Part.tail) top = Math.Max(top, Math.Max(p.a.y + p.a.w, p.b.y + p.b.w));
+        float dt = a.time - a.tagAt; a.tagAt = a.time; a.tag = a.tag < 0 || dt < 0 || dt > 1 ? top : a.tag + (top - a.tag) * (1 - (float)Math.Exp(-9 * dt));        // it doesn't shake with every step
+        using (var p = new GraphicsPath())
+        {
+            p.AddString(name, name.Any(c => c >= 0x0900 && c != 0x1E00 && !(c >= 0x1E00 && c < 0x2100)) ? BubbleFor(name) : Plain, (int)FontStyle.Bold, size, new PointF(0, 0), StringFormat.GenericTypographic); var b = p.GetBounds(); if (b.Width <= 0) return;
+            float k = Math.Min(1, (room.Width - size) / b.Width), w = b.Width * k / 2 + size * 0.3f, x = Math.Max(room.Left + w, Math.Min(room.Right - w, picture ? 120 : 120 + (f.head.x - 120) * 0.6f)), y = Math.Min(room.Bottom - size * 0.75f, a.tag + size * 0.9f);
+            var st = g.Save(); g.TranslateTransform(x, y); g.ScaleTransform(k, -k); g.TranslateTransform(-b.X - b.Width / 2, -b.Y - b.Height / 2);
+            using (var q = Round(Color.FromArgb(235, White), size * 0.32f)) g.DrawPath(q, p); using (var q = new SolidBrush(Style.Rgb("23252B"))) g.FillPath(q, p); g.Restore(st);
+        }
+    }
     static Pen Round(Color c, float w) => new Pen(c, w) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
     static void Line(Graphics g, PointF[] p, Color c, float w, Color? halo)
     {

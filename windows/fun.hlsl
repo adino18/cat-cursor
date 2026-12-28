@@ -8,7 +8,7 @@ float3 layers(float3 c, float4 d, float3 k0, float3 k1, float3 k2, float3 k3, fl
 float3 tweed(float2 g) { float2 b = abs(frac(g / 9) - .5) * 9 - 2.1; return float3(b, max(b.x, b.y)); }
 
 float funDress(int wear, At q, inout float3 cloth, inout float lit) {
-    int part = q.part; bool bird = q.kind == 6 || q.kind == 7, trunk = part <= 1, suit = wear == 21 || wear == 23, cape = part == 9 && q.T > 1.5;       // the cape of the detective's coat is built, but its cloth is painted here
+    int part = q.part; bool bird = aBird(q.kind), trunk = part <= 1, suit = wear == 21 || wear == 23, cape = part == 9 && q.T > 1.5;       // the cape of the detective's coat is built, but its cloth is painted here
     // x: units along the body from its middle. y: units around it, 0 on the flank, minus towards the back. s: units from the middle line of the belly, far away on the back.
     float x = (q.A - .5) * q.len, y = (q.arc - 1.57) * q.rad, s = q.dorsal < 0 ? asin(clamp(q.side, -1.0, 1.0)) * q.rad : 99, m = abs(s), leg = q.T * q.len;
     float3 c = u.acc.rgb, gold = float3(1, .80, .26), black = float3(.16, .11, .10), k0 = c, k1 = c, k2 = c, k3 = c; float4 d = 99;

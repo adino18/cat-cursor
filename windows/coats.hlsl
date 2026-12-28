@@ -168,7 +168,7 @@ float3 candy(At q, Spot s, inout float lit) {
         ice = lerp(ice, k < .3 ? ((float3)(1)) : k < .55 ? u.glow.rgb : k < .8 ? float3(1, .84, .32) : float3(.56, .48, .95), cover(length(o) - 1.05, q.aa) * smoothstep(-1.4, -1.9, d) * step(h, .85));
     }
     col = lerp(col, ice, on);
-    if (q.part == 0 && (q.kind == 6 || q.kind == 7)) { float x = q.A * q.len; col = lerp(col, u.glow.rgb, cover(length(float2(x - q.len * (x > q.len * .4 ? .62 : .18), 3.1416 * q.rad - abs(s.g.y))) - 2.4, q.aa)); }      // birds show their front: two gumdrop buttons
+    if (q.part == 0 && (aBird(q.kind))) { float x = q.A * q.len; col = lerp(col, u.glow.rgb, cover(length(float2(x - q.len * (x > q.len * .4 ? .62 : .18), 3.1416 * q.rad - abs(s.g.y))) - 2.4, q.aa)); }      // birds show their front: two gumdrop buttons
     if (q.part == 9) col = lerp(((float3)(1)), u.fur2.rgb, smoothstep(-.12, .12, sin(q.T * 36 + s.L * .9)));                // a candy cane
     if (q.part == 7) col = u.glow.rgb; if (isLow(q.part)) col = lerp(col, u.glow.rgb, cover((.86 + .035 * sin(atan2(s.L, s.F + 1e-5) * 4) - q.T) * 27, q.aa));
     if (q.front) {                                                                 // lollipops for cheeks
@@ -212,7 +212,7 @@ float3 robot(At q, Spot s, inout float lit) {
         // A row of lamps on each flank, that light up one after the other.
         float2 m = float2(x - q.len * .5, y - q.rad * 1.45); dark = cover(length(max(abs(m) - float2(9.4, 2.2), 0.0)) - 1.8, q.aa); float i = clamp(floor(m.x / 6.6 + .5), -1.0, 1.0); light = length(m - float2(i * 6.6, 0)) - 2.3;
         on = lerp(u.glow.rgb * .32, lerp(u.glow.rgb, ((float3)(1)), .25), smoothstep(.1, .9, .5 + .5 * sin(q.time * 2.6 - i * 1.6)));
-        float heart = length(float2(x - q.len * .60, 3.1416 * q.rad - y)); if (heart < 6 && (q.kind == 6 || q.kind == 7)) { dark = 1; bolt = 9; seam = 9; light = heart - 3.6; on = lerp(u.glow.rgb, ((float3)(1)), .35 + .3 * sin(q.time * 1.7)); }      // birds stand upright and have one on the chest
+        float heart = length(float2(x - q.len * .60, 3.1416 * q.rad - y)); if (heart < 6 && (aBird(q.kind))) { dark = 1; bolt = 9; seam = 9; light = heart - 3.6; on = lerp(u.glow.rgb, ((float3)(1)), .35 + .3 * sin(q.time * 1.7)); }      // birds stand upright and have one on the chest
     } else if (q.part == 1) dark = smoothstep(-.1, .1, sin(q.T * 26)) * .55 + .45;
     else if (q.part == 2) {
         float x = s.al * s.R, y = q.uu * s.R;

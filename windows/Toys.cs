@@ -351,7 +351,7 @@ static class Toys
     public static void Draw(Graphics g, Animator a, Animal who, RigFrame f)
     {
         if (a.toy.Solid()) return; var look = a.stage?.skin ?? a.toy; if (a.stage != null && a.stage.trick == null) { Carried(g, a, f, who == Animal.picture); return; }
-        var s = a.toy.At(a.toyTime); if (Style.Bird(who)) s.p += Perch(a.toy, a.toyTime, who == Animal.penguin); float h = a.heading, k = a.toyShow * (a.stage != null && a.toy != Plaything.bubbles ? look.Grip() : 1);
+        var s = a.toy.At(a.toyTime); if (Style.Bird(who) || who == Animal.food) s.p += Perch(a.toy, a.toyTime, who != Animal.phoenix); float h = a.heading, k = a.toyShow * (a.stage != null && a.toy != Plaything.bubbles ? look.Grip() : 1);
         PointF On(V3 v) => new PointF(120 + v.x * cos(h) - v.y * sin(h), 58 + (v.x * sin(h) + v.y * cos(h)) * 0.42f + v.z * 0.9075f);
         if (a.toy == Plaything.bubbles && look == a.toy)
         {

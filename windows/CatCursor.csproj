@@ -15,7 +15,7 @@
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('cat.ico')">cat.ico</ApplicationIcon>
-    <Version>1.7.0</Version>
+    <Version>1.8.0</Version>
     <Product>Cat Cursor</Product>
     <AssemblyTitle>Cat Cursor</AssemblyTitle>
     <Company>brocketdesign</Company>
@@ -30,7 +30,7 @@
 
   <!-- The shaders are compiled here, with the compiler that is part of Windows, because doing it at every start took longer than everything else together. -->
   <ItemGroup>
-    <ShaderPart Include="coats.hlsl;tech.hlsl;tales.hlsl;fun.hlsl" />      <!-- parts of cat.hlsl -->
+    <ShaderPart Include="coats.hlsl;tech.hlsl;tales.hlsl;fun.hlsl;farm.hlsl;centaur.hlsl;food.hlsl" />      <!-- parts of cat.hlsl -->
     <Shader Include="cat-vs" File="cat.hlsl" Entry="vs" Profile="vs_4_0" />
     <Shader Include="cat-fs" File="cat.hlsl" Entry="fs" Profile="ps_4_0" />
     <Shader Include="cat-edges" File="cat.hlsl" Entry="edges" Profile="ps_4_0" />

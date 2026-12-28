@@ -221,8 +221,8 @@ sealed class Studio : Window
         if (rebuilt)
         {
             listed = keys; gallery.Children.Clear(); tiles.Clear(); dressed.Clear();
-            Group(L("gallery.yours"), own); var plain = Skin.Builtins.Where(x => x.costume == null).ToList(); Group(L("gallery.classics"), plain.Where(x => !Skin.Marked(x.animal) && x.hero == Power.none).ToList()); Group(L("gallery.costumes"), Skin.Builtins.Where(x => x.costume != null).ToList());
-            Group(L("gallery.wild"), plain.Where(x => Skin.Wild(x.animal)).ToList()); Group(L("gallery.creatures"), plain.Where(x => Skin.Marked(x.animal) && !Skin.Wild(x.animal)).ToList()); Group(L("gallery.heroes"), plain.Where(x => !Skin.Marked(x.animal) && x.hero != Power.none).ToList());
+            Group(L("gallery.yours"), own); var plain = Skin.Builtins.Where(x => x.costume == null).ToList(); Group(L("gallery.classics"), plain.Where(x => !Skin.Marked(x.animal) && x.hero == Power.none).ToList()); Group(L("gallery.farm"), plain.Where(x => Skin.Farm(x.animal)).ToList()); Group(L("gallery.food"), plain.Where(x => x.animal == Animal.food).ToList()); Group(L("gallery.costumes"), Skin.Builtins.Where(x => x.costume != null).ToList());
+            Group(L("gallery.wild"), plain.Where(x => Skin.Wild(x.animal)).ToList()); Group(L("gallery.creatures"), plain.Where(x => Skin.Marked(x.animal) && !Skin.Wild(x.animal) && !Skin.Farm(x.animal) && x.animal != Animal.food).ToList()); Group(L("gallery.heroes"), plain.Where(x => !Skin.Marked(x.animal) && x.hero != Power.none).ToList());
         }
         else foreach (var x in own) if (dressed[x.id] != x.Key) Dress(tiles.First(t => t.id == x.id).button, x);       // only the one that changed
         Button on = null; foreach (var (id, b) in tiles) { b.Tag = id == s.id ? "on" : null; if (id == s.id) on = b; }
@@ -324,7 +324,7 @@ sealed class Studio : Window
     /// Another animal, with its own word, tail and markings.
     static void Become(Style x, Animal a)
     {
-        if (x.word == Skin.Word(x.animal)) x.word = Skin.Word(a); if (Skin.Fluff(a) != Skin.Fluff(x.animal)) x.fluff = Skin.Fluff(a); if (Skin.Marked(a)) x.pattern = Pattern.solid; x.animal = a;
+        if (x.word == Skin.Word(x.animal)) x.word = Skin.Word(a); if (Skin.Fluff(a) != Skin.Fluff(x.animal)) x.fluff = Skin.Fluff(a); if (Skin.Marked(a)) x.pattern = Pattern.solid; x.animal = a; if (a == Animal.food) x.PutDish(x.dish);
     }
     /// The same, but only some of them, in this order. Nothing is lit when it has another one.
     void Choose<T>(string t, T[] some, Func<T, string> say, Func<Style, T> get, Action<Style, T> put, bool close = false, int columns = 4) => Choose(t, some.Select(say).ToArray(), x => Array.IndexOf(some, get(x)), i => model.Edit(x => put(x, some[i])), (x, i) => put(x, some[i]), close: close, columns: columns);
@@ -346,6 +346,7 @@ sealed class Studio : Window
             case 0:
                 Words(L("edit.name"), x => x.Title, (x, v) => { if (v != x.Title) x.name = v; }); var tip = Note(L("edit.copyNote")); updates.Add(x => tip.Visibility = x.IsBuiltin ? Visibility.Visible : Visibility.Collapsed);
                 Choose(L("edit.character"), Skin.AnimalLabels, x => (int)x.animal, i => model.Edit(x => Become(x, (Animal)i)), (x, i) => { Become(x, (Animal)i); if (x.animal == Animal.picture && x.imageFile == null && string.IsNullOrEmpty(x.emoji)) x.emoji = "\U0001F438"; });
+                if (s.animal == Animal.food) { Head(L("edit.dish")); Choose(L("edit.dish"), (Dish[])Enum.GetValues(typeof(Dish)), x => L("dish." + x), x => x.dish, (x, d) => x.PutDish(d)); }
                 if (s.animal != Animal.picture) break;
                 Words(L("edit.emoji"), x => x.emoji, (x, v) => { x.emoji = Last(v); x.imageFile = null; }); Note(L("edit.emojiNote"));
                 var b = Make("edit.ownPicture", "pill", ChoosePicture, false); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 6, 0, 0); side.Children.Add(b); break;
@@ -358,16 +359,16 @@ sealed class Studio : Window
                 if (Skin.Special(s.pattern)) { Tint(L("edit.mainColour"), x => x.fur, (x, v) => x.fur = v); Tint(L("edit.secondColour"), x => x.fur2, (x, v) => x.fur2 = v); Tint(L("edit.thirdColour"), x => x.inner, (x, v) => x.inner = v); Tint(L("edit.lightColour"), x => x.accent, (x, v) => x.accent = v); break; }
                 Tint(L("edit.mainColour"), x => x.fur, (x, v) => x.fur = v);
                 if (s.pattern != Pattern.solid || s.animal == Animal.bear || own) Tint(L("edit.secondColour"), x => x.fur2, (x, v) => x.fur2 = v);
-                Tint(L(bird ? "edit.beakFeet" : drake ? "edit.horns" : Skin.Wild(s.animal) && s.animal != Animal.husky && s.pattern == Pattern.solid ? "edit.bellyEars" : "edit.insideEars"), x => x.inner, (x, v) => x.inner = v); break;
+                Tint(L(bird ? "edit.beakFeet" : drake ? "edit.horns" : Skin.Wild(s.animal) && s.animal != Animal.husky && s.pattern == Pattern.solid ? "edit.bellyEars" : s.animal >= Animal.pig ? "edit.thirdColour" : "edit.insideEars"), x => x.inner, (x, v) => x.inner = v); break;
             case 3:
                 Tint(L("edit.eyes"), x => x.eye, (x, v) => x.eye = v); Tint(L("edit.pupils"), x => x.pupil, (x, v) => x.pupil = v);
                 Slide(L("edit.eyeSize"), 0.6, 1.4, x => x.eyeSize, (x, v) => x.eyeSize = (float)v); Slide(L("edit.pupilSize"), 0.3, 0.95, x => x.pupilSize, (x, v) => x.pupilSize = (float)v);
-                if (!bird && !drake && !Skin.Snout(s.animal)) Check(L("edit.nose"), () => model.Current.nose, v => model.Edit(x => x.nose = v)); break;
+                if (!bird && !drake && !Skin.Snout(s.animal) && s.animal < Animal.duck) Check(L("edit.nose"), () => model.Current.nose, v => model.Edit(x => x.nose = v)); break;
             case 4:
                 Slide(L("edit.body"), 0.8, 1.35, x => x.chub, (x, v) => x.chub = (float)v); Slide(L("edit.head"), 0.8, 1.25, x => x.head, (x, v) => x.head = (float)v);
-                if (s.animal != Animal.penguin) Slide(L(s.animal == Animal.phoenix ? "edit.crest" : drake ? "edit.horns" : "edit.ears"), 0.5, 1.5, x => x.ears, (x, v) => x.ears = (float)v);
+                if (s.animal != Animal.penguin && s.animal != Animal.duck) Slide(L(s.animal == Animal.phoenix ? "edit.crest" : drake ? "edit.horns" : "edit.ears"), 0.5, 1.5, x => x.ears, (x, v) => x.ears = (float)v);
                 Slide(L("edit.tail"), 0.4, 1.3, x => x.tail, (x, v) => x.tail = (float)v);
-                if (s.animal != Animal.bunny && s.animal != Animal.penguin && !Skin.Bear(s.animal)) Slide(L(drake ? "edit.tailWidth" : "edit.fluff"), 0.8, 3, x => x.fluff, (x, v) => x.fluff = (float)v); break;
+                if (s.animal != Animal.bunny && s.animal != Animal.penguin && !Skin.Bear(s.animal) && !Skin.Farm(s.animal) && s.animal != Animal.food) Slide(L(drake ? "edit.tailWidth" : "edit.fluff"), 0.8, 3, x => x.fluff, (x, v) => x.fluff = (float)v); break;
             case 5:
                 Chips(L("edit.extras"), Enum.GetNames(typeof(Genre)).Select(x => L("genre." + x)).ToArray(), (int)rack, i => { rack = (Genre)i; Fill(); }); Head(L("edit.wearing"));
                 Choose(L("edit.wearing"), Skin.Clothes.Where(x => x == Accessory.none || Skin.Of(x) == rack).ToArray(), x => L("wear." + x), x => x.accessory, (x, a) => x.PutWear(a), close: true);
@@ -465,11 +466,41 @@ sealed class Studio : Window
         later.Stop(); later.Start();
     }
 
+    /// The shows. They are on the screen, so the other half of the app has to be told.
+    void StuntForm()
+    {
+        var c = model.set; Head(L("stunt.title")); foreach (var part in new[] { Theatre.Funny, Theatre.Cool }) Chips(L("stunt.title"), part.Select(x => L("stunt." + x)).ToArray(), -1, i => model.link?.Send("stunt:" + part[i]));
+        var b = new ComboBox { ItemsSource = Theatre.Mixes.Select(x => L("stunt.mix." + x)).ToArray() }; b.SelectionChanged += (o, e) => { if (filling || b.SelectedIndex < 0) return; c.stunts = Theatre.Mixes[b.SelectedIndex]; model.SaveSoon(); }; updates.Add(s => b.SelectedIndex = Math.Max(0, Array.IndexOf(Theatre.Mixes, c.stunts))); Row(L("stunt.alone"), b); Note(L("stunt.note"));
+    }
+    void NamesForm()
+    {
+        var c = model.set; Head(L("names.title")); Check(L("names.show"), () => c.names, v => { c.names = v; model.SaveSoon(); });
+        Words(L("names.character"), x => x.Title, (x, v) => { if (v != x.Title) x.name = v; });
+        var b = new TextBox { MaxLength = 300 }; b.TextChanged += (o, e) => { if (filling) return; c.flockNames = b.Text; model.SaveSoon(); }; updates.Add(s => { if (b.Text != c.flockNames) b.Text = c.flockNames; }); Row(L("flock.title"), b); Note(L("names.note"));
+    }
+    /// The little ones that walk behind it. They follow every change at once, on the screen.
+    void FlockForm()
+    {
+        var c = model.set; Head(L("flock.title")); Check(L("flock.on"), () => c.flock, v => { c.flock = v; model.SaveSoon(); Fill(); }); Note(L("flock.note")); int first = side.Children.Count; string Times(double v) => Percent(v);
+        void List(string t, string[] ids, Func<string, string> say, Func<string> get, Action<string> put)
+        {
+            var b = new ComboBox { ItemsSource = ids.Select(say).ToArray() }; b.SelectionChanged += (o, e) => { if (filling || b.SelectedIndex < 0) return; put(ids[b.SelectedIndex]); model.SaveSoon(); Fill(); }; updates.Add(s => b.SelectedIndex = Math.Max(0, Array.IndexOf(ids, get()))); Row(t, b, 92);
+        }
+        var many = Level(L("flock.count"), 1, Flock.Most, () => c.flockCount, v => c.flockCount = (int)Math.Round(v), v => Math.Round(v).ToString()); many.TickFrequency = 1; many.IsSnapToTickEnabled = true; many.SmallChange = 1;
+        Level(L("cursor.size"), 0.25, 0.7, () => c.flockSize, v => c.flockSize = v, Times); Level(L("flock.gap"), 0.6, 2.5, () => c.flockGap, v => c.flockGap = v, Times);
+        List(L("flock.form"), Enum.GetNames(typeof(global::FlockForm)), x => L("flock.form." + x), () => c.flockForm, v => c.flockForm = v);
+        List(L("flock.kind"), Flock.Kinds, x => L(x == "same" || x == "mix" ? "flock.kind." + x : "animal." + x), () => c.flockKind, v => c.flockKind = v);
+        List(L("flock.colour"), Enum.GetNames(typeof(FlockColour)), x => L("flock.colour." + x), () => c.flockColour, v => c.flockColour = v);
+        Swatch(L("flock.tint"), s => c.flockTint, h => { c.flockTint = h; model.SaveSoon(); Fill(); }, () => { var s = model.Current; return new[] { s.fur, s.fur2, s.inner, s.accent, "FFD23F", "FF8FB8", "7FD8FF", "9BE07A" }; }); var tint = (FrameworkElement)side.Children[side.Children.Count - 1]; updates.Add(s => tint.Visibility = c.flockColour == "own" ? Visibility.Visible : Visibility.Collapsed);
+        Level(L("flock.round"), 0.8, 1.35, () => c.flockRound, v => c.flockRound = v, Times); Level(L("edit.head"), 0.85, 1.3, () => c.flockHead, v => c.flockHead = v, Times); Level(L("edit.ears"), 0.5, 1.5, () => c.flockEars, v => c.flockEars = v, Times);
+        var rows = side.Children.Cast<FrameworkElement>().Skip(first).ToArray(); updates.Add(s => { foreach (var r in rows) { r.IsEnabled = c.flock; r.Opacity = c.flock ? 1 : 0.4; } });
+    }
+
     void CursorForm()
     {
         var c = model.set; Slider vol = null;
         Head(L("cursor.onScreen")); Level(L("cursor.size"), 36, 150, () => c.size, v => c.size = v, v => Math.Round(v).ToString()); Level(L("cursor.opacity"), 0.3, 1, () => c.opacity, v => c.opacity = v, Percent);
-        Level(L("cursor.distance"), 0, 200, () => c.distance, v => c.distance = v, v => Math.Round(v).ToString()); Note(L("cursor.distanceNote"));
+        Level(L("cursor.distance"), 0, 200, () => c.distance, v => c.distance = v, v => Math.Round(v).ToString()); Note(L("cursor.distanceNote")); StuntForm(); FlockForm(); NamesForm();
         // How it gets around: every tile shows the character itself doing it.
         Head(L("ride.title")); var ways = (Ride[])Enum.GetValues(typeof(Ride)); var shots = new List<(Image, Ride)>(); string rider = "";
         Choose(L("ride.title"), ways.Select(r => L("ride." + r)).ToArray(), s => Array.IndexOf(ways, Rides.Read(c.ride)), i => { c.ride = ways[i].ToString(); model.SaveSoon(); Play(Act.run); Fill(); }, null, i => { if (ways[i] == Ride.none) return None(); var p = (Image)Middle(null); p.Width = p.Height = 74; p.Margin = new Thickness(0); shots.Add((p, ways[i])); return p; }, 3);

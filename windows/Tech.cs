@@ -94,7 +94,7 @@ sealed partial class Rig
         float ice = Ink(TechIce), orange = Ink(TechOrange), white = Ink(s.hatColor), e = s.ears, back = pose.earBack; var kind = s.animal; bool bunny = kind == Animal.bunny;
         Add(H(0, 0, 2), 27 * hs, H(0, 0, 3), 27 * hs, Part.glass, 0, side: ice);
         Disc(H(-1, 0, -21.8f), 19 * hs, H(-1, 0, -18.3f), 21 * hs, Part.shine, 1, ink: orange); Disc(H(-1, 0, -18.3f), 22 * hs, H(-1, 0, -14.6f), 22.5f * hs, Part.shine, 1.2f, ink: white);
-        bool pointed = !bunny && !Style.Bird(kind) && !Style.Drake(kind) && !Style.Bear(kind) && !Style.BigCat(kind) && kind != Animal.dog;
+        bool pointed = !bunny && !Style.Bird(kind) && !Style.Drake(kind) && !Style.Bear(kind) && !Style.BigCat(kind) && kind != Animal.dog && !Style.Farm(kind) && kind != Animal.centaur;
         foreach (float y in Sides)
         {
             Disc(H(-1, y * 23, 1), 8 * hs, H(-1, y * 28.5f, 1), 6.8f * hs, Part.shine, 1.2f, ink: white); Disc(H(-1, y * 28.5f, 1), 4 * hs, H(-1, y * 29.6f, 1), 3.5f * hs, Part.shine, 0.6f, ink: orange);

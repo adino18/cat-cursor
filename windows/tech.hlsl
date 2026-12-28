@@ -13,7 +13,7 @@ float techPaw(float2 g) { g.x = abs(g.x); return min(max(length(g * float2(.86, 
 
 float techDress(int wear, At q, inout float3 cloth, inout float lit) {
     int part = q.part; float on = 0; if (part == 2 || part >= 8) return 0;      // one way out at the end: the compiler takes four times as long with a return in every branch
-    bool bird = q.kind == 6 || q.kind == 7, body = part == 0, limb = part >= 3 && part <= 6; float3 acc = cloth; float aa = q.aa, wide = aa * 1.5;
+    bool bird = aBird(q.kind), body = part == 0, limb = part >= 3 && part <= 6; float3 acc = cloth; float aa = q.aa, wide = aa * 1.5;
     // Where a picture goes: on each flank, or on the chest of a bird (on four legs the head hides it). Units from its middle
     float2 flank = float2((q.A - .52) * q.len, ((wear == 13 ? 1.52 : 1.32) - q.arc) * q.rad), chest = float2(asin(clamp(q.side, -1.0, 1.0)) * q.rad, (q.A - .50) * q.len + (q.dorsal > 0 ? 99.0 : 0.0));
     float2 spot = bird ? chest : flank;

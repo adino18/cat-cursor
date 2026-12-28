@@ -70,6 +70,7 @@ sealed class Animator
     public float t, time;
     public Pose pose = Pose.Rest;
     Pose motion;                    // how fast every joint is moving
+    public float tag = -1, tagAt;   // how high its name is, and when that was drawn last
     public float turnRate, push;    // set by the follower: turning speed, and speeding up (+) or braking (-)
     public float heading = -2.3f;   // ground angle; 0 = right, -pi/2 = towards the viewer
     public float phase;             // walk cycle
@@ -83,7 +84,7 @@ sealed class Animator
     public Ride ride; public bool riding; public float rideShow, rolled, speed; public V4 warp;     // set by the follower: what carries it, whether it does now, and how fast. rolled: the way it has come
     float lean => clamp(turnRate * 0.14f, -1, 1);
     public Stage stage; public float leap;      // set by the follower while it plays on the screen, and how high it jumps there
-    public Kit kit => new Kit { toy = toy, toyT = toyTime, toyK = toyShow, ride = ride, rideK = rideShow, rolled = rolled, lean = leaning, warp = warp }; float leaning;
+    public Kit kit => new Kit { toy = toy, toyT = toyTime, toyK = toyShow, ride = ride, rideK = rideShow, rolled = rolled, lean = leaning, warp = warp, scene = scene }; public Scene scene; float leaning;
 
     public bool finished => act.Duration() is float d && t >= d;
 
@@ -141,6 +142,7 @@ sealed class Animator
     {
         get
         {
+            if (scene?.Eyes is EyeMode own) return own;
             switch (act)
             {
                 case Act.sleep: return t > 0.8f ? EyeMode.closed : EyeMode.open;
@@ -167,6 +169,7 @@ sealed class Animator
     Pose target() {
         var p = Pose.Rest;
         float breathe = sin(time * 2.4f);
+        if (scene != null) { p.head.z += breathe * 0.7f; p.chest.z += breathe * 0.4f; scene.Pose(ref p); return p; }
         if (riding && (act == Act.run || act == Act.walk || act == Act.idle)) { ride.Pose(ref p, time, rolled, leaning); return p; }
         switch (act) {
         case Act.idle: case Act.purr: case Act.meow: case Act.leftPaw: case Act.rightPaw: case Act.bothPaws:

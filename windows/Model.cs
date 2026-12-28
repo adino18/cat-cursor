@@ -30,6 +30,14 @@ sealed class Settings
     public string ride = "none";
     public double size = 72, distance = 0, opacity = 1, soundVolume = 0.5;
     public PowerLevel powers = PowerLevel.auto;
+    // The little ones that walk behind it, see Flock.cs. Sizes and shapes are compared with the big one.
+    /// Names over their heads. The character has its own, the little ones get theirs from this list, with commas between them.
+    /// Which shows it puts on by itself when nobody touches anything, see Theatre.Mixes.
+    public string stunts = "none";
+    public bool names = false; public string flockNames = "";
+    public string BabyName(int n) { var l = (flockNames ?? "").Split(',', ';', '，', '、'); return n < l.Length ? l[n].Trim() : ""; }
+    public bool flock = false; public int flockCount = 4; public double flockSize = 0.45, flockGap = 1.25, flockRound = 1.1, flockHead = 1.15, flockEars = 1;
+    public string flockKind = "same", flockColour = "same", flockTint = "FFD23F", flockForm = "line";
     public string card = "";        // what the cat is drawn with, see Renderer.Choose
 
     // The pointer. hidePointer = false leaves Windows' own arrow, showDot = false shows none at all, otherwise it is the design in `pointer`.
@@ -46,6 +54,9 @@ sealed class Settings
     public void Check()
     {
         double In(double v, double lo, double hi, double own) => double.IsNaN(v) ? own : Math.Max(lo, Math.Min(hi, v)); pointer = Pointers.Find(pointer).id; pointerSize = In(pointerSize, 0.6, 2.5, 1); pointerOpacity = In(pointerOpacity, 0.3, 1, 1);
+        if (Array.IndexOf(Theatre.Mixes, stunts) < 0) stunts = "none"; flockNames = flockNames ?? ""; if (flockNames.Length > 300) flockNames = flockNames.Substring(0, 300);
+        flockCount = Math.Max(1, Math.Min(Flock.Most, flockCount)); flockSize = In(flockSize, 0.25, 0.7, 0.45); flockGap = In(flockGap, 0.6, 2.5, 1); flockRound = In(flockRound, 0.8, 1.35, 1.1); flockHead = In(flockHead, 0.85, 1.3, 1.15); flockEars = In(flockEars, 0.5, 1.5, 1);
+        if (!Flock.Kinds.Contains(flockKind)) flockKind = "same"; flockColour = Flock.Read<FlockColour>(flockColour).ToString(); flockForm = Flock.Read<FlockForm>(flockForm).ToString(); if (flockTint == null || flockTint.Length != 6 || !flockTint.All(Uri.IsHexDigit)) flockTint = "FFD23F";
         pointerPlain = (pointerPlain ?? new List<string>()).Where(x => Pointers.Groups.Any(g => g.id == x)).Distinct().ToList();
         pointers = (pointers ?? new Dictionary<string, PointerLook>()).Where(x => x.Value != null && Pointers.Find(x.Key).id == x.Key).ToDictionary(x => x.Key, x => x.Value.Checked());
     }

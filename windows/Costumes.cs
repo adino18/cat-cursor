@@ -64,6 +64,12 @@ sealed partial class Style
         else if (!Special(p) && Special(pattern)) { var u = Parts(under, 4); if (u != null) { fur = u[0]; fur2 = u[1]; inner = u[2]; accent = u[3]; } under = null; }
         pattern = p;
     }
+    /// Another dish comes in its own colours, because a donut in the colours of a burger looks like neither.
+    public void PutDish(Dish d)
+    {
+        var b = Array.Find(Basics, x => x.animal == Animal.food && x.dish == d); dish = d; if (Special(pattern)) { under = string.Join(";", b.fur, b.fur2, b.inner, b.accent); return; }
+        fur = b.fur; fur2 = b.fur2; inner = b.inner; accent = b.accent; eye = b.eye; pupil = b.pupil; pupilSize = b.pupilSize; eyeSize = b.eyeSize; outline = b.outline;
+    }
     /// Another hat comes in its own colour, unless the colour was changed.
     public void PutHat(Hat h) { if (hat == Hat.none || hatColor == HatTint(hat)) hatColor = HatTint(h); hat = h; }
     /// So do clothes. Dragons and the phoenix keep the colour of their wings.

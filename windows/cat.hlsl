@@ -46,6 +46,7 @@ float tri(float x) { return abs(frac(x) - .5) * 2; }                            
 float hash3(float3 p) { return frac(sin(dot(p, float3(41.3, 289.1, 113.7))) * 43758.5); }
 float3 ink(float v) { return float3(floor(v / 65536), floor(fmod(v, 65536) / 256), fmod(v, 256)) / 255; }       // a colour packed into one number by Rig.Ink
 
+bool aBird(int kind) { return kind == 6 || kind == 7 || kind == 16; }
 // What a coat or a piece of clothing knows about the point it is painted on.
 struct At {
     int pat, kind, part;        // Pattern, Animal, Part
@@ -59,6 +60,8 @@ struct At {
     float time, aa;             // seconds; and the width of one pixel in canvas units, for cover()
 };
 
+// What painting on a face needs. A point on the front of the head has q.front, and q.l, q.uu, q.f say where; q.part 12 is the muzzle, q.part 2 the head's ball.
+struct Face { float2 p; float3 F, L, U; float2 at; float R; bool head, masked; float fa; };      // p: this point on the canvas; F, L, U: forward, left and up of the head on the screen; at, R: middle and size of its ball; fa: one pixel, for cover(), in q.l and q.uu
 // The coats of the wild ones. The light underside and cheeks go into `col`; the result is how much of the second colour lies on top.
 // A: along the body, arc: around it, 0 on the back. al, uu, f: on the face, from its middle, up and forward.
 float coat(int kind, int part, float A, float T, float dorsal, float arc, float al, float uu, float f, bool face, inout float3 col) {
@@ -152,6 +155,10 @@ float dress(int wear, At q, inout float3 cloth, inout float lit) {
 void mask(int hat, At q, bool over, float fa, inout float3 col, inout float lit) { if (hat <= 15) techMask(hat, q, over, fa, col, lit); else if (hat <= 21) talesMask(hat, q, over, fa, col, lit); else funMask(hat, q, over, fa, col, lit); }
 #endif
 
+#include "farm.hlsl"
+#include "centaur.hlsl"
+#include "food.hlsl"
+
 float4 shade(float2 at) {
     float s = u.view.x, aa = 1.3 / s;
     float2 p = float2(at.x, u.view.y - at.y) / s;
@@ -198,8 +205,8 @@ float4 shade(float2 at) {
     neon /= glare;
 #endif
     Prim w = pr[win];
-    int part = int(w.info.x), pat = int(u.p1.x), kind = int(u.p3.z);                // 5 panda, 6 penguin, 7 phoenix, 8 dragon, 9 eastern dragon, 10 tiger, 11 leopard, 12 lion, 13 wolf, 14 husky, 15 red panda
-    bool bird = kind == 6 || kind == 7, drake = kind == 8 || kind == 9;
+    int part = int(w.info.x), pat = int(u.p1.x), kind = int(u.p3.z);                // 5 panda, 6 penguin, 7 phoenix, 8 dragon, 9 eastern dragon, 10 tiger, 11 leopard, 12 lion, 13 wolf, 14 husky, 15 red panda, 16 duck, 17 pig, 18 mouse, 19 goat, 20 centaur, 21 food (then u.headF.w is the dish)
+    bool bird = aBird(kind), drake = kind == 8 || kind == 9;
     float T = lerp(w.info.y, w.info.z, wt), dorsal = dot(nrm, w.up.xyz);
     float3 vF = u.headF.xyz, vL = u.headL.xyz, vU = u.headU.xyz;
     float2 hq = (p - u.headC.xy) / u.headC.w; float hh = 1 - dot(hq, hq);
@@ -266,7 +273,8 @@ float4 shade(float2 at) {
             if (part <= 1 || part == 9) m = smoothstep(.0, .05, -dorsal - (part == 9 ? .30 : .16)) * (1 - .22 * smoothstep(.36, .44, abs(frac((T + (part == 1 ? .1 : 0.0)) * (part == 9 ? 9 : 4.5)) - .5)));
             if (part == 12) m = smoothstep(.0, .06, -dorsal - .05);
             if (part == 2 && hh > 0 && f > 0) m = smoothstep(.0, .05, .34 - length(float2(l * .8, uu + .62)));
-        } else if (pat == 0 && kind >= 10) m = coat(kind, part, A, T, dorsal, arc, abs(l), uu, f, part == 2 && hh > 0, col);
+        } else if (pat == 0 && kind >= 16) { [branch] if (kind <= 19) m = farmCoat(q, col); else if (kind == 20) m = centaurCoat(q, col); else m = foodCoat(q, int(u.headF.w), col); }
+        else if (pat == 0 && kind >= 10) m = coat(kind, part, A, T, dorsal, arc, abs(l), uu, f, part == 2 && hh > 0, col);
         else if (pat == 6 || pat == 7) {                                       // hero suit
             if (part <= 1 || (part >= 3 && part <= 7)) m = 1;
             if (part == 2 && hh > 0 && f > 0) {
@@ -277,7 +285,7 @@ float4 shade(float2 at) {
             if (part == 2 && pat == 6 && hh > 0 && f <= 0) m = 1 - smoothstep(.08, .12, abs(uu - .03));       // the mask's band goes round
             if (part == 8 && pat == 7) m = 1;
         }
-        col = lerp(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        col = lerp(col, u.fur2.rgb, clamp(m, 0.0, 1.0)); if (kind == 20 && pat > 0 && pat < 6) centaurSkin(q, col);
 #ifndef PLAIN
         if (pat >= 8) col = special(q, lit);
 #endif
@@ -287,7 +295,7 @@ float4 shade(float2 at) {
         }
         if (u.p3.z == 1 && part == 7 && pat < 6) col = u.inner.rgb;            // fox socks
         if (u.p3.z == 3 && part == 12 && pat < 8) col = u.fur2.rgb;            // bear muzzle
-        if (bird && pat < 6 && (part == 7 || (part == 6 && kind == 7))) col = u.inner.rgb;   // a bird's feet
+        if (bird && pat < 6 && (part == 7 || (part == 6 && kind != 6))) col = u.inner.rgb;   // a bird's feet
         if (part == 8 && u.p3.z != 4 && pat < 8) {                             // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2, low = kind == 3 || (kind >= 10 && kind <= 12) ? 1.0 : smoothstep(.12, .5, T);
             col = lerp(col, kind == 15 && pat == 0 ? u.fur2.rgb : u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
@@ -337,9 +345,9 @@ float4 shade(float2 at) {
     }
     else if (part == 18) col = lerp(u.hat.rgb * .70, u.hat.rgb * .82, clamp(nrm.y + .5, 0.0, 1.0));
     else if (part == 19) col = float3(1, .80, .26) * lerp(.82, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
+    else if (part == 20) col = ink(w.info.w) * lerp(.87, 1.0, clamp(nrm.y + .7, 0.0, 1.0));                         // anything, in a colour of its own
 
 #ifndef PLAIN
-    else if (part == 20) col = ink(w.info.w) * lerp(.87, 1.0, clamp(nrm.y + .7, 0.0, 1.0));                         // anything, in a colour of its own
     else if (part == 21) {                                                         // the same, but polished: a dark horizon, a bright sky and a glint
         col = ink(w.info.w); col *= lerp(.66, 1.04, smoothstep(-.75, .55, nrm.y)) * (1 - .20 * smoothstep(.22, .0, abs(nrm.y + .12)));
         col = lerp(col, ((float3)(1)), .70 * smoothstep(.86, .95, dot(nrm, float3(-.40, .60, .69))));
@@ -356,7 +364,7 @@ float4 shade(float2 at) {
 
     // Soft crease where the head or a leg overlaps the body
     if (!isHead && part != 8 && part < 10 && headZ > best && dh > 0) col = lerp(col, u.lineC.rgb, cover(abs(dh - .5) - .3, aa) * .85 * smoothstep(.12, .4, vF.z) * smoothstep(-.35, .75, dot(normalize(p - u.headC.xy), normalize(float2(-vF.x, -.45)))));
-    if (part < 8 && !isHead && legZ + 2 > best && dl < 2) col = lerp(col, u.lineC.rgb, cover(abs(dl - .4) - .25, aa) * .55);
+    if ((part < 8 || (kind == 20 && part == 9)) && (!isHead || kind == 21) && legZ + 2 > best && dl < 2) col = lerp(col, u.lineC.rgb, cover(abs(dl - .4) - .25, aa) * .55);
 
     if (part < 10 && !isHead && wingZ + 2 > best && dw < 2) col = lerp(col, u.lineC.rgb, cover(abs(dw - .4) - .25, aa) * .55);
     if (kind == 7 && part == 9 && w.info.z == 1) { float e = length(p - w.b.xy); col = lerp(lerp(col, u.wing.rgb, cover(e - 5.6, aa * 2)), u.fur.rgb, cover(e - 2.3, aa * 1.5)); }     // an eye on every plume
@@ -418,7 +426,10 @@ float4 shade(float2 at) {
             col = lerp(col, sc, cover(length(g - c) - .036, fa) * lerp(.15, 1.0, on * on) * step(r, .3));
         }
     }
-    if (hat == 20) { }
+    if (kind >= 16) {                                                              // snouts, smiles and blushes of the later ones
+        Face c; c.p = p; c.F = vF; c.L = vL; c.U = vU; c.at = u.headC.xy; c.R = u.headC.w; c.head = isHead; c.masked = hat == 20; c.fa = aa / u.headC.w * 1.2;
+        [branch] if (kind <= 19) farmFace(q, c, col); else if (kind == 20) centaurFace(q, c, col); else foodFace(q, c, int(u.headF.w), col);
+    } else if (hat == 20) { }
     else if (drake && isHead && vF.z > -.25) {                                       // nostrils
         float2 c = u.headC.xy + (vF.xy * 1.22 - vU.xy * .16) * u.headC.w, sd = vL.xy * .17 * u.headC.w;
         col = lerp(col, u.lineC.rgb * .55, cover((min(length(p - c - sd), length(p - c + sd)) / u.headC.w - .042), aa / u.headC.w));

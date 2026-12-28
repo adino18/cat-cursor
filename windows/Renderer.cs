@@ -151,7 +151,7 @@ sealed unsafe class Renderer
         for (int i = 0; i < n; i++)
         {
             var q = f.prims[i];
-            q.a.x -= ox; q.a.y -= oy; q.b.x -= ox; q.b.y -= oy; q.sh.x -= ox; q.sh.y -= oy; q.sh.z -= ox; q.sh.w -= oy; pr[i] = q; simple &= q.info.x < (int)Part.paint;
+            q.a.x -= ox; q.a.y -= oy; q.b.x -= ox; q.b.y -= oy; q.sh.x -= ox; q.sh.y -= oy; q.sh.z -= ox; q.sh.w -= oy; pr[i] = q; simple &= q.info.x <= (int)Part.paint;
         }
         if (!simple && ps == IntPtr.Zero) { ps = Pixel("cat-fs"); edges = Pixel("cat-edges"); } 
         Target t; try { t = For(to.w, to.h); } catch (InvalidOperationException) { return false; }

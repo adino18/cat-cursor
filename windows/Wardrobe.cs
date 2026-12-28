@@ -5,7 +5,7 @@ using static M;
 sealed partial class Rig
 {
     /// The solid between two circles on one axis: a brim, a lampshade, a skirt. Balls and cones can't do that. `edge` rounds the rim.
-    void Disc(V3 a, float ra, V3 b, float rb, Part part, float edge = 0.7f, float t0 = 0, float t1 = 1, float ink = 0)
+    internal void Disc(V3 a, float ra, V3 b, float rb, Part part, float edge = 0.7f, float t0 = 0, float t1 = 1, float ink = 0)
     {
         V3 wa = World(a), wb = World(b); V2 ga = Ground(wa), gb = Ground(wb);
         o.prims.Add(new Prim { a = new V4(Proj(wa), ra), b = new V4(Proj(wb), rb), sh = new V4(ga.x, ga.y, gb.x, gb.y), up = new V4(ViewDir((b - a).Unit), -edge), info = new V4((float)part, t0, t1, ink) });
@@ -105,8 +105,8 @@ sealed partial class Rig
 
     void Clothes(Style s, V3 axis, V3 dorsal, float hr, float cr, float wind)
     {
-        V3 f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit; float wide = max(s.chub, hs), r = 12.4f * wide;
-        V3 Neck(float t) => V3.Mix(pose.chest, pose.head, t);
+        V3 f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit; bool slim = s.animal == Animal.centaur; float wide = max(s.chub, hs), r = NeckRoom(s, (slim ? 10 : 12.4f) * wide);        // a person's neck is thin, and lower under the head
+        V3 Neck(float t) => V3.Mix(pose.chest, pose.head, slim ? t * 0.5f : t);
         switch (s.accessory)
         {
             case Accessory.scarf:

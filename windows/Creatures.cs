@@ -10,8 +10,9 @@ sealed partial class Rig
     float reachL, reachR;   // how far a flipper or wing is stretched out to the pointer
 
     /// Only depends on numbers that change smoothly, so the character never jumps from one posture to the other.
-    static (Pose, float, float, float, float) Adapt(Pose p, Animal a, float wind, float time)
+    static (Pose, float, float, float, float) Adapt(Pose p, Animal a, float wind, float time, Dish dish = Dish.burger)
     {
+        if (a == Animal.duck) return AdaptDuck(p, wind, time); if (a == Animal.centaur) return AdaptCentaur(p, wind, time); if (a == Animal.food) return AdaptFood(p, wind, time, dish);
         if (!Style.Bird(a) && !Style.Drake(a)) return (p, 0, 0, 0, time);
         float upright = smooth((p.chest.z - 15) / 6) * (1 - p.tuck) * (1 - clamp01(abs(p.rollX) / 2)), go = smooth((wind - 0.5f) / 0.4f) * upright;
         if (Style.Drake(a)) { p.lift = p.lift * (1 - 0.6f * go) + go * (15 + 3 * sin(time * (a == Animal.dragon ? 11 : 6) - 1)); return (p, go, 0, 0, time); }

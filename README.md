@@ -97,6 +97,32 @@ The panda, penguin, phoenix, dragon and eastern dragon each have their own body,
 
 The tiger, leopard, lion, wolf, husky and red panda have their own coat, ears, tail and voice. They don't open in the Mac app yet either.
 
+## From the farm, and half a horse (Windows only for now)
+
+![Duck, Pig, Mouse, Goat and Centaur](docs/farm.png)
+
+The duck waddles and flaps, the pig has a curly tail, the mouse a very long one, and the goat horns and a beard. The centaur carries a small bow. Each has its own voice.
+
+## Good enough to eat (Windows only for now)
+
+![Burger, Donut, Sushi, Boba, Avocado and Strawberry](docs/food.png)
+
+A burger, a donut, a piece of sushi, a cup of boba, an avocado and a strawberry, with paws, ears and a tail. The Mac app doesn't know any of these eleven yet.
+
+## Little ones (Windows only for now)
+
+![A duck with six ducklings behind it, and a centaur with a mixed crowd](docs/flock.png)
+
+Turn on **Little ones** in the **On screen** tab or in the menu of the icon, and up to ten of them walk behind your character. They follow its steps, gather beside it when it stops, doze off when it sleeps and jump after it through a portal. You choose how many there are, how big, how round, how far apart, in which colours, of which animal, and whether they walk in a line, two by two or as a crowd.
+
+Give each of them a name in the same place, and switch on **Show names over their heads**.
+
+## Shows (Windows only for now)
+
+![Six of the shows: a green cloud, a sneeze, a proud little pile, the screen cut in two, an energy beam and lightning](docs/shows.png)
+
+Eight short shows, from the menu of the icon, from the **On screen** tab or with Ctrl + Alt + Shift + X. Four are silly: it farts, burps, sneezes or does its business. Four are cool: it cuts the whole screen in two with a sword, punches a crack into it, fires an energy beam or calls down the thunder. It can also put them on by itself while you are away. For the cut and the crack it copies the picture of the screen for a moment; that copy stays in memory and is never saved or sent.
+
 ## Outfits (Windows only for now)
 
 ![Eighteen characters in costume](docs/outfits.png)

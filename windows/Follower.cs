@@ -28,6 +28,7 @@ sealed class Follower
     public Ride ride = Ride.none;               // how it gets around
     public readonly Hop hop = new Hop(); public P2? left, came;       // blink and portal; and for the one frame where it happens, where it left and where it came out
     public Stage stage;                         // while it plays on the screen: what it does there. The mouse is then a point that Show moves
+    public float? face;                         // where it has to look during a show, see Stunts.cs
     double parked = 9, rest;
     public double calm; double playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
     public double shrink = 1, idle, gap;
@@ -84,7 +85,7 @@ sealed class Follower
             // Back to its full distance, and beside the pointer: above it, the cat would leave the screen when the pointer is near the top.
             double ease = 1 - Math.Exp(-10 * dt); ax += ((cos(wanted) <= 0 ? -distance : distance) - ax) * ease; ay -= ay * ease;
         }
-        post = new P2(m.p.x - ax, m.p.y - ay); if (on?.face is float face) wanted = face;
+        post = new P2(m.p.x - ax, m.p.y - ay); if (on?.face is float face) wanted = face; if (this.face is float look) wanted = look;
         bool locked = (act == Act.fall || act == Act.purr) && !anim.finished;
         if (!locked)
         {

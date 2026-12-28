@@ -16,7 +16,7 @@ float talesDress(int wear, At q, inout float3 cloth, inout float lit) {
         float2 g = part == 0 ? float2(x / 11 + 9.2, (q.arc - 1.57) * q.rad / 11 + (q.side > 0 ? 20.0 : 30.4)) : float2(q.T * q.len / 11 + 3.4 + part, (q.arc - 1.57) * q.rad / 11 + 5.5); float2 c = floor(g), o = (frac(g) - .5) * 11;
         o -= (float2(hash(c), hash(c + 3.7)) - .5) * 3; float r = length(o), a = atan2(o.y, o.x) + hash(c + 1.3) * 6, m = cover(r - 3.0 - .95 * cos(a * 5), q.aa) * step(.25, hash(c + 9.1));
         cloth = lerp(cloth, dot(own, float3(.3, .59, .11)) > .7 ? float3(.93, .42, .47) : float3(1, .90, .88), m); cloth = lerp(cloth, float3(.98, .76, .28), cover(r - 1.25, q.aa) * m);
-        if (part == 0 && (q.kind == 6 || q.kind == 7) && q.dorsal < 0) {            // the edges cross on the belly of a bird
+        if (part == 0 && (aBird(q.kind)) && q.dorsal < 0) {            // the edges cross on the belly of a bird
             float h = (q.A - .70) * q.len, w = q.side * q.rad;
             cloth = lerp(cloth, own, cover(3 - h - abs(w) * .4, q.aa)); cloth = lerp(cloth, cream, cover(min(max(abs(abs(w) - max(h, 0.0) * .85) - 1.5, -2 - h), max(abs(w + h * .85) - 1.5, abs(h + 3) - 5)), q.aa));
         }

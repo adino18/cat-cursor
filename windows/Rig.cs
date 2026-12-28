@@ -35,7 +35,7 @@ sealed class RigFrame
 }
 
 /// Canvas: 240 x 220 units, ground point of the cat at (120, 58), y up.
-sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardrobe.cs the hats and clothes
+sealed partial class Rig       // Creatures.cs has the birds and dragons, Farm.cs, Centaur.cs and Food.cs those, Wardrobe.cs the hats and clothes
 {
     public const int Most = 176;                    // how many bones cat.hlsl has room for
     public const float CanvasW = 240, CanvasH = 220, OriginX = 120, OriginY = 58;
@@ -43,7 +43,7 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
     public static V2 ProjectGround(float x, float y) => new V2(x, y * camS);
 
     readonly RigFrame o = new RigFrame();
-    readonly Pose pose; readonly float ch, sh, cx, sx, cy, sy; readonly bool rolling;
+    Scene scene; internal readonly Pose pose; readonly float ch, sh, cx, sx, cy, sy; readonly bool rolling;
     V3 F, L, U; float hs;
 
     Rig(Pose p, float heading)
@@ -63,14 +63,14 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
     static V3 Proj(V3 w) => new V3(w.x + OriginX, w.y * camS + w.z * camC + OriginY, -w.y * camC + w.z * camS);
     static V2 Ground(V3 w) => new V2(w.x + w.z * 0.24f + OriginX, (w.y - w.z * 0.02f) * camS + OriginY - 1);
     V2 Flat(V3 p) { var q = Proj(World(p)); return new V2(q.x, q.y); }
-    V3 H(float f, float l, float u) => pose.head + (F * f + L * l + U * u) * hs;
+    internal V3 H(float f, float l, float u) => pose.head + (F * f + L * l + U * u) * hs;
 
-    void Add(V3 a, float ra, V3 b, float rb, Part part, float k, V3? up = null, float t0 = 0, float t1 = 1, float side = 0)
+    internal void Add(V3 a, float ra, V3 b, float rb, Part part, float k, V3? up = null, float t0 = 0, float t1 = 1, float side = 0)
     {
         V3 wa = World(a), wb = World(b); V2 ga = Ground(wa), gb = Ground(wb);
         o.prims.Add(new Prim { a = new V4(Proj(wa), ra), b = new V4(Proj(wb), rb), sh = new V4(ga.x, ga.y, gb.x, gb.y), up = new V4(ViewDir(up ?? new V3(0, 0, 1)), k), info = new V4((float)part, t0, t1, side) });
     }
-    void Ball(V3 c, float r, Part part, float ink = 0, float k = 0) => Add(c, r, c + new V3(0, 0, 0.1f), r, part, k, side: ink);
+    internal void Ball(V3 c, float r, Part part, float ink = 0, float k = 0) => Add(c, r, c + new V3(0, 0, 0.1f), r, part, k, side: ink);
     /// A colour as one number, for paint, shine, neon and glass. `light` below 1 makes it darker, above 1 lighter.
     public static float Ink(string hex, float light = 1) => Ink(Style.Vec(hex), light);
     public static float Ink(V4 c, float light = 1) { float B(float x) => (float)Math.Round(255 * clamp01(light <= 1 ? x * light : x + (1 - x) * (light - 1))); return B(c.x) * 65536 + B(c.y) * 256 + B(c.z); }
@@ -85,10 +85,10 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
 
     public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1, float wind = 0, Kit kit = default)
     {
-        if (kit.toy == Plaything.trampoline && kit.toyK > 0) pose.lift = min(pose.lift, 14) + max(0, pose.lift - 14) * (Style.Drake(s.animal) ? 0.3f : s.animal == Animal.bunny ? 0.4f : Style.Bird(s.animal) ? 0.7f : 1);      // the tall ones don't jump as high, or they would leave the picture
+        if (kit.toy == Plaything.trampoline && kit.toyK > 0) pose.lift = min(pose.lift, 14) + max(0, pose.lift - 14) * (Style.Drake(s.animal) || s.animal == Animal.centaur ? 0.3f : s.animal == Animal.bunny ? 0.4f : Style.Bird(s.animal) ? 0.7f : 1);      // the tall ones don't jump as high, or they would leave the picture
         if (kit.toy == Plaything.trampoline && kit.toyK > 0 && Style.Drake(s.animal)) pose.rollY = 0;       // and nobody turns a somersault with wings and a tail like that
         // Birds and dragons don't fly or slide while something carries them.
-        var r = new Rig(Adapt(pose, s.animal, wind * (1 - clamp01(kit.rideK * 1.6f)), time), heading) { toy = kit.toy, toyT = kit.toyT, toyK = kit.toyK, ride = kit.ride, rideK = kit.rideK, rolled = kit.rolled, lean = kit.lean, owner = s }; r.time = time;
+        var r = new Rig(Adapt(pose, s.animal, wind * (1 - clamp01(kit.rideK * 1.6f)), time, s.dish), heading) { toy = kit.toy, toyT = kit.toyT, toyK = kit.toyK, ride = kit.ride, rideK = kit.rideK, rolled = kit.rolled, lean = kit.lean, owner = s, scene = kit.scene }; r.time = time;
         var f = r.Run(s, eyes, spinner, time, shadow, wind); f.u.warp = kit.warp; f.u.mid = new V4(OriginX, OriginY + 38, 0, 0); return f;
     }
 
@@ -98,16 +98,21 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
         var axis = (pose.chest - pose.hip).Unit;
         var dorsal = (new V3(-axis.z, 0, axis.x) + new V3(0, 0, 0.001f)).Unit;
         float hr = pose.hipR * s.chub, cr = pose.chestR * s.chub;
-        Add(pose.hip, hr, pose.chest, cr, Part.body, 0, dorsal);
+        bool duck = s.animal == Animal.duck, centaur = s.animal == Animal.centaur, food = s.animal == Animal.food, farm = Style.Farm(s.animal) && !duck;
+        if (!food) Add(pose.hip, hr, pose.chest, cr, Part.body, 0, dorsal);
 
         // Head frame
         float cyaw = cos(pose.headYaw), syaw = sin(pose.headYaw), cp = cos(pose.headPitch), sp = sin(pose.headPitch), cr2 = cos(pose.headRoll), sr = sin(pose.headRoll);
         F = new V3(cyaw * cp, syaw * cp, sp); V3 L0 = new V3(-syaw, cyaw, 0), U0 = V3.Cross(F, L0);
-        L = L0 * cr2 + U0 * sr; U = U0 * cr2 - L0 * sr; hs = s.head * 1.1f;
+        L = L0 * cr2 + U0 * sr; U = U0 * cr2 - L0 * sr; hs = s.head * (s.animal == Animal.food ? FoodScale(s) : 1.1f);
         var neckEnd = V3.Mix(pose.chest, pose.head, 0.6f);
-        Add(pose.chest, cr * 0.92f, neckEnd, 13 * hs, Part.neck, 9, dorsal);
         float R = 19 * hs;
-        Add(H(-1.5f, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, Part.head, 8, U);
+        if (food) FoodBody(s, axis, dorsal, hr, cr);
+        else
+        {
+            if (centaur) CentaurTorso(s, cr, wind); else Add(pose.chest, cr * 0.92f, neckEnd, 13 * hs, Part.neck, 9, dorsal);
+            Add(H(-1.5f, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, Part.head, 8, U);
+        }
         bool fox = s.animal == Animal.fox, wolf = s.animal == Animal.wolf, husky = s.animal == Animal.husky, bigCat = Style.BigCat(s.animal), redPanda = s.animal == Animal.redpanda;
         if (Style.Snout(s.animal)) Add(H(8, 0, -6), 10 * hs, H(fox ? 23 : wolf ? 21.5f : husky ? 19.5f : 19, 0, -7), (fox ? 3.2f : wolf ? 4.8f : husky ? 5.4f : 7) * hs, Part.muzzle, 5, U);
         if (bigCat) Add(H(8, 0, -7), 9.6f * hs, H(13.5f, 0, -7), 7.6f * hs, Part.muzzle, 4, U);
@@ -117,7 +122,7 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
 
         // Ears
         float e = s.ears, back = pose.earBack; bool bird = Style.Bird(s.animal), drake = Style.Drake(s.animal);
-        if (bird) BirdHead(s); else if (drake) DragonHead(s);
+        if (duck) DuckHead(s); else if (bird) BirdHead(s); else if (drake) DragonHead(s); else if (farm) FarmHead(s); else if (centaur) CentaurHead(s, wind); else if (food) FoodHead(s);
         else if (Style.Fits[s.hat].ears > 0) foreach (float side in new[] { 1f, -1f })
         {
             if (s.animal == Animal.bunny)
@@ -144,7 +149,7 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
             }
         }
 
-        if (bird) BirdLimbs(s, axis, dorsal, cr, wind);
+        if (duck) DuckLimbs(s, axis, dorsal, cr, wind); else if (bird) BirdLimbs(s, axis, dorsal, cr, wind); else if (centaur) CentaurLimbs(s, wind); else if (food) FoodLimbs(s, axis, dorsal, wind);
         else
         {
             Leg(pose.chest + new V3(0, 6, -3), pose.fl, true); Leg(pose.chest + new V3(0, -6, -3), pose.fr, true);
@@ -154,7 +159,7 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
         // Tail
         var tp = pose.hip + pose.tailBase; float el = pose.tailUp, sd = pose.tailSide;
         var tail = new List<V2> { Flat(pose.hip), Flat(tp) };
-        if (bird) BirdTail(s, axis, dorsal, hr, tail);
+        if (duck) DuckTail(s, axis, dorsal, hr, tail); else if (bird) BirdTail(s, axis, dorsal, hr, tail); else if (farm) FarmTail(s, axis, dorsal, hr, tail); else if (centaur) CentaurTail(s, hr, wind, tail); else if (food) FoodTail(s, axis, dorsal, hr, tail);
         else if (drake) DragonBack(s, axis, dorsal, hr, cr, tail);
         else if (s.animal == Animal.bunny || Style.Bear(s.animal))
         {
@@ -181,8 +186,8 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
         // Accessories
         if (s.accessory == Accessory.collar || s.accessory == Accessory.bow)
         {
-            V3 n = V3.Mix(pose.chest, pose.head, 0.42f), f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit;
-            float r = 12.6f * max(s.chub, hs); var prev = n + fw * (r * 0.9f);
+            V3 n = V3.Mix(pose.chest, pose.head, centaur ? 0.2f : 0.42f), f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit;
+            float r = NeckRoom(s, (centaur ? 10 : 12.6f) * max(s.chub, hs)); var prev = n + fw * (r * 0.9f);
             for (int i = 1; i <= 10; i++) { float a = i / 10f * 2 * PI; var q = n + (fw * (cos(a) * 0.9f) + new V3(0, 1, 0) * sin(a)) * r; Add(prev, 2.6f, q, 2.6f, Part.acc, 0); prev = q; }
             var c = n + fw * (r + 2.5f) - f;
             if (s.accessory == Accessory.collar) Add(c - f * 2.5f, 4, c - f * 3, 4, Part.white, 0);
@@ -195,7 +200,7 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
         else if (s.accessory == Accessory.cape)
         {
             // Three soft strands from the shoulders, close enough to read as one cloth.
-            V3 along = (pose.hip - pose.chest).Unit, n = V3.Mix(pose.chest, pose.head, 0.3f);
+            V3 along = (pose.hip - pose.chest).Unit, n = V3.Mix(pose.chest, pose.head, centaur ? 0.15f : 0.3f);
             foreach (float y in new[] { 0f, -1f, 1f })
             {
                 float flap = sin(time * (4 + 13 * wind) + y * 1.3f) * (0.6f + 4.4f * wind);
@@ -205,17 +210,17 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
                 if (!rolling) { c.z = max(c.z, 7); d.z = max(d.z, 5); }
                 Add(a, 5, b, 5.5f, Part.acc, 3); Add(b, 5.5f, c, 6, Part.acc, 3); Add(c, 6, d, 5, Part.acc, 3);
             }
-            V3 f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit, m = V3.Mix(pose.chest, pose.head, 0.4f);
-            float r = 12.4f * max(s.chub, hs); var prev = m + fw * (r * 0.9f);
+            V3 f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit, m = V3.Mix(pose.chest, pose.head, centaur ? 0.2f : 0.4f);
+            float r = NeckRoom(s, (centaur ? 10 : 12.4f) * max(s.chub, hs)); var prev = m + fw * (r * 0.9f);
             for (int i = 1; i <= 10; i++) { float g = i / 10f * 2 * PI; var q = m + (fw * (cos(g) * 0.9f) + new V3(0, 1, 0) * sin(g)) * r; Add(prev, 2.8f, q, 2.8f, Part.acc, 0); prev = q; }
         }
         else Clothes(s, axis, dorsal, hr, cr, wind);
-        Headwear(s, wind); Gear(); Vehicle();
+        Headwear(s, wind); Gear(); Vehicle(); scene?.Build(this);
 
         // Face frame, colours and switches for the shader
         var hc = Proj(World(H(1.2f, 0, 0))); var fur = Style.Vec(s.fur); float lum = fur.x * 0.3f + fur.y * 0.59f + fur.z * 0.11f;
         float Line(float x) => lum < 0.25f ? x + (1 - x) * 0.26f : x * 0.72f;
-        o.u.headC = new V4(hc, R); o.u.headF = new V4(ViewDir(F), 0); o.u.headL = new V4(ViewDir(L), 0); o.u.headU = new V4(ViewDir(U), 0);
+        o.u.headC = new V4(hc, R); o.u.headF = new V4(ViewDir(F), (int)s.dish); o.u.headL = new V4(ViewDir(L), 0); o.u.headU = new V4(ViewDir(U), 0);
         o.u.fur = fur; o.u.fur2 = Style.Vec(s.fur2); o.u.eye = Style.Vec(s.eye); o.u.pupil = Style.Vec(s.pupil);
         o.u.outline = Style.Vec(s.outline); o.u.inner = Style.Vec(s.inner); o.u.acc = Style.Vec(s.accessoryColor);
         o.u.line = new V4(Line(fur.x), Line(fur.y), Line(fur.z), 1);
