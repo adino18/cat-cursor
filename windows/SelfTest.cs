@@ -221,7 +221,7 @@ static class SelfTest
         foreach (var (n, who) in new[] { (5, "fox"), (10, "fox"), (10, "frog") }) using (var flock = new Flock(false))
             {
                 var f = Fresh(); var set = Of("line", n); var s = Style.Builtins.First(x => x.id == who); var w = new System.Diagnostics.Stopwatch(); double[] Cost(double secs, Func<double, P2> to) { var l = new List<double>(); for (int i = 0; i < secs * 240; i++) { var p = to(i / 240.0); f.step(1 / 240.0, new MouseSample { p = p }); w.Restart(); flock.Tune(set, s); flock.Step(1 / 240.0, f, p, 1.5, screen); flock.Show(1 / 240.0, 1.5, 1, IntPtr.Zero, i % 48 == 0, false); l.Add(w.Elapsed.TotalMilliseconds); } l.Sort(); return new[] { l.Average(), l[l.Count * 95 / 100] }; }
-                Cost(1, t => new P2(500, 500)); var run = Cost(4, t => new P2(500 + 350 * Math.Sin(t * 3), 500 + 200 * Math.Cos(t * 2))); Cost(6, t => new P2(500, 500)); var sit = Cost(4, t => new P2(500, 500)); Check($"{n} of them behind {who} are quick", Renderer.Shared.Software || run[0] < 3, $"running {run[0]:0.00} ms a frame (95 of 100 below {run[1]:0.00}), sitting {sit[0]:0.00} ({sit[1]:0.00}), software drawing: {Renderer.Shared.Software}");
+                Cost(1, t => new P2(500, 500)); var run = Cost(4, t => new P2(500 + 350 * Math.Sin(t * 3), 500 + 200 * Math.Cos(t * 2))); Cost(6, t => new P2(500, 500)); var sit = Cost(4, t => new P2(500, 500)); Check($"{n} of them behind {who} are quick", run[0] < (Renderer.Shared.Software || Renderer.Cards().Count == 0 ? 8 : 3), $"running {run[0]:0.00} ms a frame (95 of 100 below {run[1]:0.00}), sitting {sit[0]:0.00} ({sit[1]:0.00}), software drawing: {Renderer.Shared.Software}");
             }
     }
 

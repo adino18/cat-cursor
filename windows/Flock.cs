@@ -196,6 +196,7 @@ sealed class Flock : IDisposable
     // ---- on the screen
     /// Round ones with big heads need more room than the picture of a grown-up has.
     public const int Edge = 28;
+    double credit = 8; readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch();        // milliseconds it may still spend on drawing
     double turn; bool odd; IntPtr[] order = new IntPtr[0];
     /// Moves the windows with every frame, but draws only some of them again: each one about 30 times a second while it moves, and much less often when it sits.
     public void Show(double dt, double S, double alpha, IntPtr over, bool raised, bool remote)
@@ -209,10 +210,14 @@ sealed class Flock : IDisposable
         }
         if (hidden) return;
         // The longest overdue go first. In a quick loop one or two at a time are enough for all of them.
+        // Without a graphics card one picture can take as long as a whole frame. They may use four tenths of the time at most, or the big one would stutter: then each is drawn less often, but still moves smoothly.
+        credit = Math.Min(8, credit + dt * 400);
         int turns = left == 0 ? 0 : (int)Math.Ceiling(all.Count * dt / (all[0].style.animal == Animal.picture ? 0.045 : 0.030)); foreach (var b in left > turns ? all.Where(x => x.due >= 1).OrderByDescending(x => x.due).Take(turns).ToList() : all.Where(x => x.due >= 1).ToList())
         {
+            if (credit <= 0) break; clock.Restart();
             double z = full * small * Math.Max(0.03, b.grown); b.Fx = (Rig.OriginX + Edge) * full; b.Fy = (Rig.OriginY + Edge) * full; b.due = 0;
             Still.Live(b.pic, b.anim, b.style, (float)z, (float)(Rig.OriginX - b.Fx / z), (float)(Rig.OriginY - b.Fy / z), false, b.grown > 0.7 ? b.name : null, (float)(11 * S)); Native.GdiFlush(); Spot(b, S, h, out b.x, out b.y); b.win.Present(b.x, b.y, alpha); b.alpha = alpha; if (!b.shown) { b.shown = true; if (seen) b.win.Show(true); order = new IntPtr[0]; }
+            credit -= clock.Elapsed.TotalMilliseconds;
         }
         odd = !odd; bool half = dt < 0.006;        // on a very quick screen every window moves in every other frame, because each call takes a while
         foreach (var b in all)
