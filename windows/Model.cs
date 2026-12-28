@@ -30,6 +30,7 @@ sealed class Settings
     public string ride = "none";
     public double size = 72, distance = 0, opacity = 1, soundVolume = 0.5;
     public PowerLevel powers = PowerLevel.auto;
+    public string card = "";        // what the cat is drawn with, see Renderer.Choose
 
     // The pointer. hidePointer = false leaves Windows' own arrow, showDot = false shows none at all, otherwise it is the design in `pointer`.
     public string pointer = "dot";
@@ -72,7 +73,7 @@ sealed class Model
         try { if (File.Exists(s)) set = js.Deserialize<Settings>(File.ReadAllText(s)) ?? set; } catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is IOException) { }
         set.size = Math.Max(36, Math.Min(150, set.size)); set.distance = Math.Max(0, Math.Min(200, set.distance)); set.opacity = Math.Max(0.3, Math.Min(1, set.opacity)); set.soundVolume = Math.Max(0.05, Math.Min(1, set.soundVolume));
         if (!Enum.IsDefined(typeof(PowerLevel), set.powers)) set.powers = PowerLevel.auto;
-        set.Check();
+        set.Check(); Renderer.Choose(set.card);
         Lang.Use(set.language);
         try { if (File.Exists(l)) custom.AddRange(js.Deserialize<List<Dictionary<string, object>>>(File.ReadAllText(l)).Select(Style.FromJson)); }
         catch (Exception e) when (!(e is OutOfMemoryException)) { custom.Clear(); try { File.Copy(l, Path.Combine(Store.Folder, "styles-unreadable-" + DateTime.Now.ToString("yyyyMMddHHmmss") + ".json")); } catch (IOException) { } }
@@ -126,6 +127,7 @@ sealed class Model
         foreach (var p in Parts) if (d.TryGetValue(p.Name, out var v)) p.SetValue(set, js.Deserialize(v, p.FieldType));
         if (d.TryGetValue(Own, out var l)) { var own = js.Deserialize<List<Dictionary<string, object>>>(l).Select(Style.FromJson).ToList(); lock (custom) { custom.Clear(); custom.AddRange(own); } }
         bool look = d.ContainsKey(Own) || d.ContainsKey(nameof(Settings.selected)), spoke = d.ContainsKey(nameof(Settings.language));
+        if (d.ContainsKey(nameof(Settings.card))) Renderer.Choose(set.card);
         if (look) { now = Find(); Accent = Yarn(now); }
         if (spoke) { if (set.language.StartsWith("added/")) Lang.Reload(); Lang.Use(set.language); }
         SaveSoon(); if (look) Changed?.Invoke(); if (spoke) Spoke?.Invoke(); if (set.enabled != was) Toggled?.Invoke();

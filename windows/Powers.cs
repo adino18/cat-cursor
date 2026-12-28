@@ -226,7 +226,7 @@ sealed class PowerLayer : IDisposable
         Area = new Size(w, tall); if (w == 0 && Showing) { Showing = false; win.Show(false); }
         // Give the memory back when a big picture hasn't been needed for a while.
         spare = w * tall > cw * ch / 4 ? 0 : spare + dt;
-        if (spare > 2 && cw * ch > 512 * 512) { cw = ch = 0; spare = 0; win.Forget(); Renderer.Shared.Forget(); }
+        if (spare > 2 && cw * ch > 512 * 512) { cw = ch = 0; spare = 0; win.Forget(); }
     }
     public void Dispose() { win.Dispose(); Renderer.Shared.Forget(); }
 }

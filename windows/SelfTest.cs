@@ -116,7 +116,24 @@ static class SelfTest
         var aged = js.Deserialize<Settings>("{\"selected\":\"fox\",\"size\":90}"); Check("settings from an older version still open", aged.selected == "fox" && aged.powers == PowerLevel.auto && aged.distance == 0 && aged.hideFull && aged.language == "" && Toys.Read(aged.toy) == Plaything.yarn && Rides.Read(aged.ride) == Ride.none); var dim = new Model(); dim.set.powers = PowerLevel.off; Check("a ride is seen with the powers off", dim.Level == PowerLevel.off && dim.RideLevel != PowerLevel.off); dim.set.powers = PowerLevel.light; Check("and lighter with light powers", dim.RideLevel == PowerLevel.light); Check("an unknown ride is none", Rides.Read("submarine") == Ride.none && Rides.Read(null) == Ride.none);
         Check("automatic powers", Model.LevelFor(PowerLevel.auto, true) == PowerLevel.light && Model.LevelFor(PowerLevel.auto, false) == PowerLevel.full && Model.LevelFor(PowerLevel.full, true) == PowerLevel.full && Model.LevelFor(PowerLevel.off, false) == PowerLevel.off);
         Colours(); Heroes(js); Outfits(js); Creatures(); Levels(); PointerTests(); FullScreen();
-        Halves(); File.WriteAllText(path, log.ToString()); return ok;
+        Halves(); Cards(); File.WriteAllText(path, log.ToString()); return ok;
+    }
+
+    /// Every graphics card of this computer, the processor, and one that isn't there. All of them draw the same cat, and a picture larger than one piece is whole.
+    static void Cards()
+    {
+        var cards = Renderer.Cards(); Check("every card is listed once", cards.Distinct().Count() == cards.Count && cards.All(x => x != "" && !x.Contains("Basic Render")), string.Join(", ", cards)); int[] first = null;
+        foreach (var card in new[] { "", Renderer.Processor, "a card that was taken out", "" }.Concat(cards).Concat(new[] { "" }))
+        {
+            Renderer.Choose(card); int[] now; using (var b = Still.Thumb(Style.Builtins[0], 96)) now = Enumerable.Range(0, b.Width * b.Height).Select(i => (int)b.GetPixel(i % b.Width, i / b.Width).A).ToArray(); first = first ?? now;
+            double off = now.Zip(first, (x, y) => Math.Abs(x - y)).Average(); Check($"draws with '{card}'", now.Max() > 200 && off < 1 && (card != Renderer.Processor || Renderer.Shared.Software), $"{off:0.000}, software drawing: {Renderer.Shared.Software}");
+        }
+        using (var to = new Surface(2300, 1100))
+        {
+            Spark Dot(float x, float y) => new Spark { ab = new V4(x, y, x, y), color = new V4(1, 1, 1, 1), shape = new V4(6, 6, 1, 0) }; var spots = new[] { (10, 10), (1023, 500), (1024, 1023), (1025, 1025), (2047, 1030), (2290, 1090), (1500, 40) };
+            to.Clear(); Renderer.Shared.Draw(spots.Select(p => Dot(p.Item1 + 0.5f, 1100 - p.Item2 - 0.5f)).ToList(), to, 2300, 1100, new V4(0, 0, 2300, 1100)); Native.GdiFlush();
+            Check("sparks land where they belong on a large picture", spots.All(p => to.bmp.GetPixel(p.Item1, p.Item2).A > 100) && to.bmp.GetPixel(600, 600).A == 0 && to.bmp.GetPixel(1024, 300).A == 0, string.Join(" ", spots.Select(p => to.bmp.GetPixel(p.Item1, p.Item2).A)));
+        }
     }
 
     /// The cat and its window, tied together as they are when they are two processes.
@@ -135,6 +152,7 @@ static class SelfTest
             for (int i = 40; i <= 120; i++) { window.set.size = i; window.SaveSoon(); } Check("a slider moves the cat", Until(() => cat.set.size == 120) && cat.set == held && changed == 0);
             window.set.opacity = 0.5; window.SaveSoon(); cat.Toggle(!cat.set.enabled); cat.Select("bear"); Check("two changes at once both stay", Until(() => cat.set.opacity == 0.5 && window.set.selected == "bear" && window.set.enabled == cat.set.enabled && Same()), window.set.selected);
             toggled = changed = 0; window.Toggle(!window.set.enabled); Check("the switch works from the window", Until(() => toggled == 1) && cat.set.enabled == window.set.enabled); window.Edit(x => x.fur = "3366FF"); Check("so does painting", Until(() => changed > 0 && cat.Current.fur == "3366FF") && cat.custom.Count == 2);
+            window.set.card = "a card that was taken out"; window.SaveSoon(); Check("and the graphics card", Until(() => cat.set.card == window.set.card)); window.set.card = ""; window.SaveSoon();
             window.Speak("de"); window.Speak("de"); Check("and the language", Until(() => spoke > 0 && cat.set.language == "de")); window.Speak("en"); Until(() => cat.set.language == "en");
             here.Send("show"); there.Said += w => there.Send("here"); Check("a word gets an answer", Until(() => said == "here")); Until(Same); Thread.Sleep(60); Until(() => true); Check("then it is quiet", Same());
             cat.Save(); var before = File.ReadAllText(file); window.set.size = 77; window.Save(); there.Finish(); Check("only the cat's side writes the files", File.ReadAllText(file) == before); b1.Dispose(); Check("the last change arrives, then the end", Until(() => ended) && cat.set.size == 77);
