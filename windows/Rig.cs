@@ -30,7 +30,7 @@ sealed class RigFrame
 {
     public List<Prim> prims = new List<Prim>(80);
     public Uniforms u;
-    public V2 head, earTop, paw;
+    public V2 head, earTop, paw, mouth, crown;
     public List<V2[]> bones = new List<V2[]>();
 }
 
@@ -85,6 +85,8 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
 
     public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1, float wind = 0, Kit kit = default)
     {
+        if (kit.toy == Plaything.trampoline && kit.toyK > 0) pose.lift = min(pose.lift, 14) + max(0, pose.lift - 14) * (Style.Drake(s.animal) ? 0.3f : s.animal == Animal.bunny ? 0.4f : Style.Bird(s.animal) ? 0.7f : 1);      // the tall ones don't jump as high, or they would leave the picture
+        if (kit.toy == Plaything.trampoline && kit.toyK > 0 && Style.Drake(s.animal)) pose.rollY = 0;       // and nobody turns a somersault with wings and a tail like that
         // Birds and dragons don't fly or slide while something carries them.
         var r = new Rig(Adapt(pose, s.animal, wind * (1 - clamp01(kit.rideK * 1.6f)), time), heading) { toy = kit.toy, toyT = kit.toyT, toyK = kit.toyK, ride = kit.ride, rideK = kit.rideK, rolled = kit.rolled, lean = kit.lean, owner = s }; r.time = time;
         var f = r.Run(s, eyes, spinner, time, shadow, wind); f.u.warp = kit.warp; f.u.mid = new V4(OriginX, OriginY + 38, 0, 0); return f;
@@ -224,6 +226,7 @@ sealed partial class Rig       // Creatures.cs has the birds and dragons, Wardro
         o.u.view.z = o.prims.Count; o.u.view.w = time;
         o.head = new V2(hc.x, hc.y); o.earTop = new V2(hc.x, max(Flat(H(-4, 13, 38)).y, Flat(H(-4, -13, 38)).y));
         o.paw = Flat(V3.Mix(pose.fl, pose.fr, clamp01((pose.fr.x - pose.fl.x) / 12 + 0.5f)) + new V3(5, 0, -4));
+        o.mouth = Flat(H(bird ? 24 : 20, 0, -9)); o.crown = Flat(H(-2, 0, 17));
         o.bones.Add(tail.ToArray());
         o.bones.Add(new[] { Flat(pose.hip), Flat(V3.Mix(pose.hip, pose.chest, 0.5f)), Flat(pose.chest), Flat(neckEnd), Flat(pose.head) });
         o.bones.Add(new[] { Flat(pose.head), Flat(H(-2, 9, 14)), Flat(H(-4, 13, 36)) }); o.bones.Add(new[] { Flat(pose.head), Flat(H(-2, -9, 14)), Flat(H(-4, -13, 36)) });

@@ -33,7 +33,7 @@ The app asks for no permissions and never goes online. On a Mac, to turn the cat
 
 Clicks, scrolling, purring and dizzy falls have soft sound effects, and each animal has its own voice. Turn them on or off in the app's icon menu, or set the volume in the **Cursor** tab (on Windows, **On screen**).
 
-It also has a ball of yarn you can throw around the screen (in the same menu).
+It also has a ball of yarn you can throw around the screen (in the same menu). On Windows there are twenty toys to throw: see [Toys on the screen](#toys-on-the-screen-windows-only-for-now).
 
 On Windows, the cat hides while a game, video or slide show fills the screen. You can turn that off in the **On screen** tab.
 
@@ -50,6 +50,20 @@ On Windows there are five more: a football, a laser dot, a butterfly, bubbles an
 ![A drone, a slime on the head, a game controller, a hoverboard, a little UFO, a magic star and a sword of light](docs/toys-new.png)
 
 And seven that are as solid as the animals themselves: a drone to catch, a slime that ends up on your cat's head, a game controller, a hoverboard, a little UFO that takes your cat along for a moment, a magic star, and a sword of light in the colour of the character's power.
+
+## Toys on the screen (Windows only for now)
+
+![In a cardboard box, sneaking under it, on a trampoline, hanging from a balloon, dancing to a boombox, taken along by a UFO, on a hoverboard, with a slime on its head](docs/toys-screen.png)
+
+Click the icon in the corner of the taskbar with the right button and choose **Throw a toy**. It lands on your screen, and your cat leaves the mouse and runs after it. What happens then depends on the toy:
+
+- The yarn is pushed all over the screen, tossed on the head, or hugged. The football flies in high arcs, and the bone and the plush fish are carried around proudly
+- The wind-up mouse, the butterfly, the drone and the laser dot get away again and again, until the last leap
+- It surfs on the hoverboard, dashes and cuts with the sword of light, and steers itself like a figure in an old game with the controller
+- The slime hops ahead and then rides on its head, the star leaves a rainbow behind, and the UFO takes it along
+- Four toys only live here: a cardboard box to sit in, or to sneak under, a balloon that must not touch the ground, a trampoline for somersaults, and a boombox to dance to
+
+Click a toy to play again: every toy has at least two games, and the next click shows the other one. Drag it to throw it yourself, and click it with the right button to put it away. Several can be out at once. When the game is over, your cat comes back to the mouse.
 
 ## Getting around (Windows only for now)
 
@@ -145,7 +159,7 @@ On Windows, they are a display case: the lights take the colour of whoever stand
 | `Play.swift` | The two designs of the settings, and the Mac menu |
 | `Lang.swift` | Languages, with one file each in `Languages/` |
 
-The Windows version is in `windows/` (C#, no extra packages). `Creatures.cs` has the birds and dragons; `Wardrobe.cs`, `Tech.cs`, `Tales.cs` and `Fun.cs` the hats and clothes, `Costumes.cs` the outfits made of them; `Gear.cs` the solid toys, `Rides.cs` and `Travel.cs` the ways to get around; `Pointers.cs` and `PointerArt.cs` the pointers; `cat.hlsl` draws it all. `--wardrobetest <folder> hat=samurai+wear=kimono coat=lava ride=rocket` makes pictures of anything on every animal. `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
+The Windows version is in `windows/` (C#, no extra packages). `Creatures.cs` has the birds and dragons; `Wardrobe.cs`, `Tech.cs`, `Tales.cs` and `Fun.cs` the hats and clothes, `Costumes.cs` the outfits made of them; `Gear.cs` the solid toys, `Playground.cs` the games with toys on the screen (and `Rehearsal.cs` plays them without one), `Rides.cs` and `Travel.cs` the ways to get around; `Pointers.cs` and `PointerArt.cs` the pointers; `cat.hlsl` draws it all. `--wardrobetest <folder> hat=samurai+wear=kimono coat=lava ride=rocket` makes pictures of anything on every animal, and `show=yarn.1.fox` those of the second game with the yarn, played by a fox. `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
 
 On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
 

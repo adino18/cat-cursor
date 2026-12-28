@@ -9,7 +9,8 @@ using static M;
 enum Ride { none, any, bicycle, vacuum, hoverboard, kart, broom, carpet, cloud, rocket, plane, cart, blink, portal, ghosts, rainbow, petals }
 
 /// Everything besides the pose that a frame needs to know: the toy, the vehicle, and how far it is bent out of shape while it jumps through space.
-struct Kit { public Plaything toy; public float toyT, toyK; public Ride ride; public float rideK, rolled, lean; public V4 warp; }
+struct Kit { public Plaything toy; public float toyT, toyK; public Ride ride; public float rideK, rolled, lean; public V4 warp;
+    public bool free; public float z, turn, flat; }     // a toy that lies on the screen by itself: how high, how it is turned, how flat it is
 
 static class Rides
 {

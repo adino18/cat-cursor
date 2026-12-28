@@ -108,6 +108,7 @@ static class Lookbook
         Directory.CreateDirectory(folder); bool ok = true; var log = new List<string>();
         foreach (var what in list)
         {
+            if (what.StartsWith("show=")) { ok &= Rehearsal.Film(folder, what.Substring(5), log); continue; }
             if (what.StartsWith("toy=")) { ok &= Play(folder, (Plaything)Enum.Parse(typeof(Plaything), what.Substring(4)), log); continue; }
             if (what.StartsWith("ride=")) { ok &= Drive(folder, (Ride)Enum.Parse(typeof(Ride), what.Substring(5)), log); continue; }
             if (what.StartsWith("film=")) { Film(folder, (Ride)Enum.Parse(typeof(Ride), what.Substring(5))); continue; }

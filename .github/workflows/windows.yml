@@ -33,6 +33,7 @@ jobs:
           Done @(1..3 | ForEach-Object { Go '--studiotest' "$s\again$_" })
           Done @(, (Go '--screentest' $s))
           Done @(, (Go '--herotest' "$s\live"))
+          Done @(, (Go '--playtest' "$s\play"))
           Get-ChildItem $s -Recurse -Filter *.txt | Get-Content | Where-Object { $_ }
           if (Test-Path "$env:TEMP/catcursor-error.txt") { Get-Content "$env:TEMP/catcursor-error.txt" }
           Get-ChildItem ../settings -Recurse -Filter errors.txt | Get-Content

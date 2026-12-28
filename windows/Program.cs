@@ -38,6 +38,7 @@ static class Program
             if (After("--icon") is string icon) { Still.Ico(Style.Builtins[0], icon); return 0; }
             if (After("--logictest") is string log) return SelfTest.Logic(log) ? 0 : 1;
             if (After("--screentest") is string shots) return SelfTest.Screen(shots) ? 0 : 1;
+            if (After("--playtest") is string games) return SelfTest.PlayScreen(games) ? 0 : 1;
             if (After("--herotest") is string live) return SelfTest.HeroScreen(live) ? 0 : 1;
             if (After("--studiotest") is string win) return SelfTest.StudioTest(win) ? 0 : 1;
             return args.Contains("--studio") ? Window() : Run(args);
@@ -139,7 +140,16 @@ sealed class Tray : NativeWindow, IDisposable
         var styles = new ToolStripMenuItem(Lang.L("menu.style")); ((ToolStripDropDownMenu)styles.DropDown).ImageScalingSize = new Size(28, 28);
         foreach (var s in model.All) { string id = s.id; styles.DropDownItems.Add(new ToolStripMenuItem(s.Title.Replace("&", "&&"), Still.Thumb(s, 56), (o, e) => model.Select(id)) { Checked = id == model.Current.id }); }
         MenuLook.Dress(styles.DropDown); l.Add(styles);
-        Add(Lang.L(overlay.HasYarn ? "menu.yarnAway" : "menu.yarnThrow"), overlay.ToggleYarn, ok: model.set.enabled);
+        // The pictures are only made when somebody opens the list.
+        var toys = new ToolStripMenuItem(Lang.L("menu.toys")) { Enabled = model.set.enabled }; var list = (ToolStripDropDownMenu)toys.DropDown; list.ImageScalingSize = new Size(28, 28); MenuLook.Dress(list); list.Items.Add(new ToolStripMenuItem("…"));
+        toys.DropDownOpening += (s, e) =>
+        {
+            var there = overlay.Out; list.Items.Clear(); void Item(string t, Image i, Action a, bool on = false) => list.Items.Add(new ToolStripMenuItem(t, i, (x, y) => a()) { Checked = on });
+            Item(Lang.L("toy.any"), Toys.Tile(Plaything.any), () => { var left = Toys.Thrown.Except(overlay.Out).ToArray(); if (left.Length > 0) overlay.Toss(left[Math.Min(left.Length - 1, (int)M.random(0, left.Length))]); });
+            if (there.Length > 0) Item(Lang.L("menu.toysAway"), null, overlay.TidyUp); list.Items.Add(new ToolStripSeparator());
+            foreach (var k in Toys.Thrown) Item(Lang.L("toy." + k), Toys.Tile(k), () => overlay.Toss(k), there.Contains(k));
+        };
+        l.Add(toys);
         Add(Lang.L("menu.sounds"), () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds); l.Add(new ToolStripSeparator());
         Add(Lang.L("menu.customize"), OpenStudio); Add(Lang.L("menu.quit"), Application.ExitThread);
     }

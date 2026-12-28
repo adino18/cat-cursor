@@ -72,6 +72,12 @@ static class SelfTest
             Check(toy + " moves smoothly", jump < 5 && body < 95, jump + " " + body);
             Go(0.1, f, (t, i) => At(560, 500)); Check("drops the " + toy + " when the mouse moves", f.anim.act != Act.play); Go(0.4, f, (t, i) => At(560, 500)); Check("and it is gone", f.anim.toyShow < 0.02f);
         }
+        // On the screen: every program of every toy, with a middle, a big and a small character.
+        var shows = Toys.Thrown.SelectMany(x => Enumerable.Range(0, Rehearsal.Programs(x)).Select(n => (toy: x, n))).ToArray(); var said = new string[shows.Length];
+        System.Threading.Tasks.Parallel.For(0, shows.Length, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, i => { var (x, n) = shows[i]; said[i] = Rehearsal.Run(x, n, 0.72) + Rehearsal.Run(x, n, 1.5) + Rehearsal.Run(x, n, 0.36, null, 1 / 30.0); });
+        for (int i = 0; i < shows.Length; i++) Check($"plays on the screen with {shows[i].toy}, program {shows[i].n + 1}", said[i] == "", said[i]);
+        Check("the settings only offer the toys for quiet moments", Toys.Read("box") == Plaything.yarn && Toys.Read("sword") == Plaything.sword && Toys.Read("any") == Plaything.any && Toys.Read("none") == Plaything.none);
+        Hands();
         // Getting around. The same trip with every ride: 700 points away, and the mouse stands still there.
         foreach (Ride ride in Enum.GetValues(typeof(Ride)))
         {
@@ -99,7 +105,7 @@ static class SelfTest
         a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3 && b1.set.distance == 80 && b1.set.powers == PowerLevel.light && !b1.set.hideFull); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
         var en = Lang.English.texts; var ids = Lang.All.Where(l => l.file == null).Select(l => l.id).ToArray(); Check("ships six languages", new[] { "en", "zh-Hans", "fr", "ja", "es", "vi" }.All(ids.Contains), string.Join(" ", ids));
         foreach (var l in Lang.All.Where(l => l.file == null && l.id != "en")) { var gone = en.Keys.Where(k => Language.Base(k) == k && !l.texts.ContainsKey(k)).ToArray(); Check(l.code + " is complete", gone.Length == 0, string.Join(" ", gone)); }
-        var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(Enum.GetNames(typeof(Plaything)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Enum.GetNames(typeof(Hat)).Select(x => "hat." + x)).Concat(Enum.GetNames(typeof(Power)).Select(x => "power." + x)).Concat(Enum.GetNames(typeof(PowerLevel)).Select(x => "level." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Concat(Costume.All.Select(x => "set." + x.id)).Concat(Enum.GetNames(typeof(Genre)).Select(x => "genre." + x)).Concat(Enum.GetNames(typeof(Ride)).Select(x => "ride." + x)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
+        var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(new[] { Plaything.none, Plaything.any }.Concat(Toys.Thrown).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Enum.GetNames(typeof(Hat)).Select(x => "hat." + x)).Concat(Enum.GetNames(typeof(Power)).Select(x => "power." + x)).Concat(Enum.GetNames(typeof(PowerLevel)).Select(x => "level." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Concat(Costume.All.Select(x => "set." + x.id)).Concat(Enum.GetNames(typeof(Genre)).Select(x => "genre." + x)).Concat(Enum.GetNames(typeof(Ride)).Select(x => "ride." + x)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
         Lang.Use("en"); Check("English stays as it was", Style.Builtins.All(x => x.Title == x.name && x.Says == x.word) && Lang.L("menu.off") == "Turn off" && Lang.L("cursor.login") == "Open when I sign in");
         string Finds(params string[] w) => Lang.Match(w)?.id;
         Check("follows the computer", Finds("fr-CA") == "fr" && Finds("zh-CN") == "zh-Hans" && Finds("es-MX") == "es" && Finds("ja") == "ja" && Finds("vi-VN") == "vi" && Finds("xx", "ja-JP") == "ja" && Finds("en-GB", "fr") == "en" && Finds("") == null); Check("Traditional Chinese readers don't get Simplified", Finds("zh-Hant-TW") == null && Finds("zh-HK") == null);
@@ -363,7 +369,7 @@ static class SelfTest
         Check("stands at the real pointer", M.hypot(o.follower.pos.x - at.x / S, o.follower.pos.y + at.y / S) < 45, $"{o.follower.pos.x:0},{o.follower.pos.y:0} pointer {at.x},{at.y}"); Shot(Path.Combine(dir, "live.png"));
         Send(0, 0, 0, 0x8); Send(0, 0, 0, 0x10); Thread.Sleep(600); Check("hears a right click", Saw(Act.rightPaw));
         for (int i = 0; i < 6; i++) { Send(0, 0, -120, 0x800); Thread.Sleep(60); } Thread.Sleep(300); Check("hears scrolling", Saw(Act.roll));
-        o.ToggleYarn(); Thread.Sleep(500); Check("throws the yarn", o.HasYarn && o.failed == null); Shot(Path.Combine(dir, "yarn.png")); o.ToggleYarn(); Thread.Sleep(300); Check("puts the yarn away", !o.HasYarn);
+        o.Toss(Plaything.yarn); Thread.Sleep(1500); Check("throws the yarn, and plays with it", o.Out.Contains(Plaything.yarn) && o.Playing && o.failed == null); Shot(Path.Combine(dir, "yarn.png")); o.Toss(Plaything.yarn); Thread.Sleep(900); Check("puts the yarn away", o.Out.Length == 0 && !o.Playing);
         model.set.hidePointer = false; Thread.Sleep(500); Check("shows the arrow when asked", SystemPointer.Fingerprint() == arrow); model.set.hidePointer = true; Thread.Sleep(500);
         // Typing hides everything, but clicks in an administrator program must not be mistaken for typing.
         void Key() { foreach (int up in new[] { 0, 2 }) Native.SendInput(1, new[] { new Native.MOUSEINPUT { type = (IntPtr)1, dx = 0x10, dy = up } }, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MOUSEINPUT))); }
@@ -384,6 +390,47 @@ static class SelfTest
         model.set.pointerPlain = Pointers.Groups.Select(g => g.id).ToList(); Check("the other states go back to Windows", Later(() => Others().SequenceEqual(plain) && Off(art, PointerState.arrow, PointerState.arrow) < 3)); model.set.pointerPlain = new List<string>(); Check("and come again", Later(() => Wrong(art) == ""));
         o.Stop(); Check("gives the arrow back", SystemPointer.Fingerprint() == arrow); Check("and all the others", Others().SequenceEqual(plain)); Check("no errors", o.failed == null, o.failed);
         File.WriteAllText(Path.Combine(dir, "screen.txt"), log.ToString()); return ok;
+    }
+
+    /// Clicking, dragging and throwing toys, with real windows that nobody sees and a pointer of its own.
+    static void Hands()
+    {
+        var old = ScreenToy.Where; var area = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea; var at = new Native.POINT { x = area.Left + area.Width / 2, y = area.Top + area.Height / 2 }; ScreenToy.Where = () => at; var f = Fresh(); var box = new Toybox(f, false); var look = Style.Builtins[0];
+        try
+        {
+            f.Zoom(Native.Scale(at)); f.jump(new P2(at.x / f.zoom, -at.y / f.zoom)); bool held = false, away = false;
+            void Run(double secs, int dx = 0, int dy = 0) { for (double t = 0; t < secs; t += 1 / 60.0) { at.x += dx; at.y += dy; var here = new P2(at.x / f.zoom, -at.y / f.zoom); f.step(1 / 60.0, box.Direct(1 / 60.0, here, away) ?? new MouseSample { p = here }); box.Step(1 / 60.0, at, held, 0.72, look, IntPtr.Zero, away, false); } }
+            void Send(Plaything k, int what) => Native.SendMessage(box.Find(k).Handle, what, IntPtr.Zero, IntPtr.Zero);
+            const double one = 0.03; box.Toggle(Plaything.yarn, 0.72); Run(0.5); Check("a toy is thrown, and somebody runs after it", box.Now?.toy == Plaything.yarn && box.Out.Length == 1 && f.stage != null);
+            var was = box.Now; Run(1, 6, 2); Check("moving the mouse does not stop the game", box.Now == was);
+            Send(Plaything.yarn, 0x201); held = true; Run(0.1); held = false; Run(one); Check("a click starts the next one", box.Now != null && box.Now != was);
+            was = box.Now; Run(0.1, 45, 0); Send(Plaything.yarn, 0x201); held = true; Run(0.01, 14, 0); held = false; Run(one); Check("also when the hand is still moving", box.Now != null && box.Now != was); Run(1);
+            var y = box.Find(Plaything.yarn); at.x = area.Left + 200; at.y = area.Top + 300; double x0 = y.x; int side = x0 < area.Left + area.Width / 2 ? 1 : -1; if (side < 0) at.x = area.Right - 200; Send(Plaything.yarn, 0x201); held = true; Run(0.5, 9 * side, 0); bool ends = box.Now == null; double x1 = y.x; held = false; Run(one); Check("dragging it ends the game", ends && f.stage == null && Math.Abs((x1 - x0) * side - 270) < 20, $"{(x1 - x0) * side:0} pixels"); Run(0.4); Check("and it can be thrown", (y.x - x1) * side > 60 && box.Now == null, $"{(y.x - x1) * side:0} pixels");
+            Check("who comes back to the mouse", M.hypot(f.pos.x - at.x / f.zoom, f.pos.y + at.y / f.zoom) < 60);
+            box.Toggle(Plaything.ufo, 0.72); Run(3); Check("two toys at once", box.Out.Length == 2 && box.Now?.toy == Plaything.ufo); Send(Plaything.yarn, 0x201); Run(one); Check("a click on the other one changes the game", box.Now?.toy == Plaything.yarn);
+            away = true; Run(one); Check("a full screen ends it", box.Now == null && f.stage == null); Send(Plaything.yarn, 0x201); Run(one); Check("and nothing starts there", box.Now == null); away = false; Send(Plaything.ufo, 0x201); Run(3);
+            Send(Plaything.yarn, 0x204); Run(one); Check("a right click puts one away", box.Out.SequenceEqual(new[] { Plaything.ufo }) && box.Now?.toy == Plaything.ufo); box.Toggle(Plaything.ufo, 0.72); Run(one); Check("choosing it again as well", box.Out.Length == 0 && box.Now == null && f.stage == null);
+            foreach (var k in Toys.Thrown) box.Toggle(k, 0.72); Run(0.5); Check("all of them at once", box.Out.Length == Toys.Thrown.Length); box.End(); Run(4); int before = Toys.Thrown.Sum(k => box.Find(k).Shown); Run(2); int after = Toys.Thrown.Sum(k => box.Find(k).Shown); Check("toys that lie still cost nothing", after == before && !box.Busy, $"{after - before} pictures"); box.Clear(); Run(one); Check("and tidied up", box.Out.Length == 0 && !box.Busy);
+        }
+        finally { box.Clear(); ScreenToy.Where = old; }
+    }
+
+    /// Toys on the real screen, about 20 seconds. The mouse is scripted, and clicks go straight to the windows of the toys, so nobody's pointer moves.
+    public static bool PlayScreen(string dir)
+    {
+        Directory.CreateDirectory(dir); var area = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea; Native.GetCursorPos(out var at); double S = Native.Scale(at), cx = (area.Left + area.Width * 0.5) / S, cy = -(area.Top + area.Height * 0.5) / S; var model = new Model(); model.set.sounds = false; model.set.hidePointer = false; model.Select("marmalade");
+        var o = new Overlay(model); int frames = 0; double worst = 0, before = 0, total = 0; var w = System.Diagnostics.Stopwatch.StartNew(); o.script = t => At(cx, cy); var slowest = new List<double>();
+        o.watch = (t, c, f) => { double now = w.Elapsed.TotalMilliseconds; if (frames++ > 5) { total += now - before; lock (slowest) slowest.Add(now - before); worst = Math.Max(worst, now - before); } before = now; };
+        bool Soon(Func<bool> f, double secs) => SpinWait.SpinUntil(() => { Thread.Sleep(10); return o.failed != null || f(); }, (int)(secs * 1000)) && o.failed == null;
+        void Click(Plaything k, int button = 0x201) { var x = o.box.Find(k); if (x != null) Native.SendMessage(x.Handle, button, IntPtr.Zero, IntPtr.Zero); }
+        void Near(string name) { var f = o.follower; int x = (int)(f.pos.x * S) - 220, y = (int)(-f.pos.y * S) - 260; using (var i = new Bitmap(440, 360)) { using (var g = Graphics.FromImage(i)) g.CopyFromScreen(x, y, 0, 0, i.Size); i.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png); } }
+        o.Start(); Soon(() => frames > 30, 5); o.Toss(Plaything.yarn); Check("a toy comes out, and somebody plays with it", Soon(() => o.Out.Contains(Plaything.yarn) && o.Playing, 6)); double far = 0; Soon(() => { far = Math.Max(far, M.hypot(o.follower.pos.x - cx, o.follower.pos.y - cy)); return far > 250; }, 20); Check("it leaves the mouse for that", far > 250, far); Near("yarn");
+        o.Toss(Plaything.ufo); Check("another toy is more interesting", Soon(() => o.box.Now?.toy == Plaything.ufo, 6) && o.Out.Length == 2); Check("it has the toy", Soon(() => o.box.Now?.stage.inside == true, 20)); Thread.Sleep(700); Near("ufo");
+        var u = o.box.Find(Plaything.ufo); double k = model.set.size / 100; var over = new Native.POINT { x = (int)u.x, y = (int)(u.y - Math.Min(u.z, 60) * 0.9075 * k * u.S) }; Check("a toy that is played with can still be clicked", Native.WindowFromPoint(over) == u.Handle);
+        var one = o.box.Now; Click(Plaything.ufo); Check("a click starts the next game", Soon(() => o.box.Now != null && o.box.Now != one, 6)); Click(Plaything.yarn); Check("a click on another toy as well", Soon(() => o.box.Now?.toy == Plaything.yarn, 6)); Thread.Sleep(1200);
+        Click(Plaything.yarn, 0x204); Check("a right click puts it away", Soon(() => !o.Out.Contains(Plaything.yarn) && !o.Playing, 6)); o.Toss(Plaything.box); Check("into the box", Soon(() => o.box.Now?.stage.inside == true, 20)); Thread.Sleep(900); Near("box"); o.TidyUp(); Check("all toys are put away", Soon(() => o.Out.Length == 0 && !o.Playing, 6));
+        Check("it comes back to the mouse", Soon(() => M.hypot(o.follower.pos.x - cx, o.follower.pos.y - cy) < 60, 10)); o.Stop(); double middle = 0; lock (slowest) { slowest.Sort(); if (slowest.Count > 0) middle = slowest[slowest.Count * 95 / 100]; }
+        Check("nothing went wrong", o.failed == null && frames > 60, $"{frames} frames, {total / Math.Max(1, frames - 6):0.0} ms each (8 of them waiting), 95 of 100 below {middle:0.0} ms, longest {worst:0} ms, software drawing: {Renderer.Shared.Software} {o.failed}"); File.WriteAllText(Path.Combine(dir, "play.txt"), log.ToString()); return ok;
     }
 
     /// If a test gets stuck, writes down what every step was doing instead of just timing out.

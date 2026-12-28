@@ -57,8 +57,10 @@ sealed class Overlay
 {
     readonly Model model; Thread thread; volatile bool stop;
     readonly ConcurrentQueue<Action> todo = new ConcurrentQueue<Action>();
-    public Follower follower; public Yarn yarn; public PowerLayer power;
-    public volatile bool HasYarn;
+    public Follower follower; public PowerLayer power; public Toybox box;
+    /// The toys that are out on the screen, and whether somebody is playing with one of them.
+    public Plaything[] Out => box?.Out ?? new Plaything[0];
+    public bool Playing => box?.Now != null;
     /// Self-test only: replaces the real mouse, and sees every finished frame.
     public Func<double, MouseSample?> script; public Func<Hearing> hearing = Reach.Now; public Action<double, Surface, Follower> watch; public Action done;
     public Exception failed;
@@ -70,8 +72,10 @@ sealed class Overlay
         stop = false; thread = new Thread(() => { try { Loop(); } catch (Exception e) { failed = e; SystemPointer.Restore(true); Program.Oops(e); } }) { IsBackground = true, Name = "cat" };
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
     }
-    public void Stop() { if (thread == null) return; stop = true; if (Thread.CurrentThread != thread) thread.Join(3000); thread = null; HasYarn = false; SystemPointer.Restore(); }
-    public void ToggleYarn() => todo.Enqueue(() => { if (yarn.Present) yarn.Remove(); else yarn.Toss(); });
+    public void Stop() { if (thread == null) return; stop = true; if (Thread.CurrentThread != thread) thread.Join(3000); thread = null; box = null; SystemPointer.Restore(); }
+    /// Throws a toy onto the screen, or puts it away when it is there already.
+    public void Toss(Plaything toy) => todo.Enqueue(() => box?.Toggle(toy, model.set.size / 100));
+    public void TidyUp() => todo.Enqueue(() => box?.Clear());
 
     static bool Down(int key) => (Native.GetAsyncKeyState(key) & 0x8000) != 0;
 
@@ -80,8 +84,8 @@ sealed class Overlay
         Native.timeBeginPeriod(1);
         using (var win = new Layer(false)) using (var ears = new Ears()) using (power = new PowerLayer()) using (var gone = new Gate()) using (var back = new Gate()) using (var ghosts = new Ghosts())
         {
-            yarn = new Yarn(); follower = new Follower();
-            Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
+            follower = new Follower(); var yard = box = new Toybox(follower); var mouse = new P2();
+            Native.GetCursorPos(out var at); double S = follower.zoom = Native.Scale(at), still = 0, before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
             float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, remote = false, deaf = false; uint lastInput = 0; string pointer = ""; var art = new PointerMaker(); P2? held = null; bool drag = false;
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -89,6 +93,7 @@ sealed class Overlay
             {
                 while (Native.PeekMessage(out var msg, IntPtr.Zero, 0, 0, 1)) { Native.TranslateMessage(ref msg); Native.DispatchMessage(ref msg); }
                 while (todo.TryDequeue(out var job)) job();
+                void Zoomed() { if (S != follower.zoom) { S = follower.zoom; power.powers.Clear(); } } Zoomed(); bool raised = false;       // it went to a screen with another zoom level
                 double now = clock.Elapsed.TotalSeconds, dt = Math.Max(0.001, Math.Min(0.05, now - before)); before = now; slow += dt; raise += dt;
                 // While Windows asks for permission, or the computer is locked, it shows a screen of its own. The cat can't go there, but a changed pointer
                 // does, and is then hard or impossible to see. So the arrow is given back until this screen returns. Asking where the pointer is fails meanwhile.
@@ -98,7 +103,7 @@ sealed class Overlay
                 if (here && slow > 0.2)     // things that only need checking a few times a second
                 {
                     slow = 0; swapped = Native.GetSystemMetrics(23) != 0; remote = Native.Remote;
-                    double s2 = Native.Scale(at); if (s2 != S) { follower.jump(new P2(follower.pos.x * S / s2, follower.pos.y * S / s2)); power.powers.Clear(); S = s2; }     // moved to a screen with another zoom level
+                    follower.Zoom(yard.Scale ?? Native.Scale(at)); Zoomed();
                     var v = SystemVolume.Read(); if (v is float a && volume is float b && Math.Abs(a - b) > 0.004f) said = a; volume = v;
                     busy = known && (ci.cursor == SystemPointer.Starting || ci.cursor == SystemPointer.Wait);
                     var gt = new Native.GUITHREAD { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.GUITHREAD)) };
@@ -106,7 +111,7 @@ sealed class Overlay
                     int state = Native.SHQueryUserNotificationState(out int q) == 0 ? q : 0;                       // 3 = a full-screen game, 2 = another full-screen app
                     away = script == null && (state == 3 || model.set.hideFull && Native.FullScreen(Native.GetForegroundWindow(), Native.MonitorFromPoint(at, 2), state == 2));
                     var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
-                    if (!away) win.Raise();     // the taskbar comes forward whenever it is used
+                    if (!away) { win.Raise(); raised = true; }     // the taskbar comes forward whenever it is used
                 }
                 // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
                 // Windows hides clicks in administrator programs from us, so there the guess would be wrong.
@@ -118,23 +123,23 @@ sealed class Overlay
                     m = new MouseSample { p = new P2(at.x / S, -at.y / S), left = Down(swapped ? 2 : 1), right = Down(swapped ? 1 : 2), other = Down(4), leftClicks = swapped ? ears.right : ears.left, rightClicks = swapped ? ears.left : ears.right, otherClicks = ears.other, scroll = ears.scroll, volume = said, busy = busy, small = menu, typed = typed };
                     said = null;
                 }
-                if (typed && !deaf && model.set.hideTyping && follower.idle > 0.3) typing = true;
+                still = M.hypot(m.p.x - mouse.x, m.p.y - mouse.y) > 0.5 || m.leftClicks + m.rightClicks + m.otherClicks > 0 || m.scroll != 0 ? 0 : still + dt; mouse = m.p; if (typed && !deaf && model.set.hideTyping && still > 0.3) typing = true;
                 ears.left = ears.right = ears.other = ears.events = 0; ears.scroll = 0;
 
                 double k = model.set.size / 100; follower.size = k; follower.distance = model.set.distance; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy); follower.ride = Rides.Read(model.set.ride);
-                var was = follower.pos; follower.step(dt, m);
+                var show = yard.Direct(dt, m.p, away); Zoomed(); var was = follower.pos; follower.step(dt, show ?? m); bool playing = show != null;
                 if (script == null && !away && follower.cue is Act cue) model.Sound(cue);
-                if (follower.idle < 0.05 || !here || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
+                if (still < 0.05 || !here || deaf || !playing && follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
                 // The arrow becomes the chosen pointer. Looked at again now and then, because Windows reloads its pointers when the theme changes.
-                bool own = script != null || !model.set.hidePointer || away, none = !model.set.showDot || typing; if (!own && model.set.showDot && slow == 0) art.Want(model.set, model.Current, S);
+                bool own = script != null || !model.set.hidePointer || away || playing && !model.set.showDot, none = !model.set.showDot || typing; if (!own && model.set.showDot && slow == 0) art.Want(model.set, model.Current, S);
                 if (!m.left) { held = null; drag = false; } else if (held is P2 h0) drag |= M.hypot(m.p.x - h0.x, m.p.y - h0.y) > 7; else held = m.p;
                 var made = art.Ready; string want = own ? "own" : none ? "none" : made == null ? pointer : made.key + (drag && made[PointerState.drag] != null ? " drag" : "");
                 if (want != pointer || raise > 2 && !own && pointer != "" && !SystemPointer.Ours) { if (own) SystemPointer.Restore(); else if (none || made != null) SystemPointer.Replace(none ? null : made, drag && made?[PointerState.drag] != null); pointer = want; }
                 else if (!own && !none && made != null) SystemPointer.More(made);
                 if (raise > 2) raise = 0;
 
-                fade += ((typing || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
+                fade += ((typing && !playing || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
                 double z = S * k * follower.shrink, x0 = follower.pos.x * S - Rig.OriginX * z, y0 = -follower.pos.y * S + Rig.OriginY * z;
                 int left = (int)Math.Floor(x0), bottom = (int)Math.Ceiling(y0), w = (int)Math.Ceiling(Rig.CanvasW * z) + 1, h = (int)Math.Ceiling(Rig.CanvasH * z) + 1;
                 power.Step(dt, model.Current, follower, k * follower.shrink, S, fade, model.set.opacity, win.Handle, model.Level, model.RideLevel);
@@ -147,84 +152,17 @@ sealed class Overlay
                 else win.Present(left, bottom - h, 0);
                 if (follower.left is P2 l0) gone.Place(follower.hop.ride, l0, model.Current.accent); if (follower.came is P2 c0) back.Place(follower.hop.ride, c0, model.Current.accent);
                 gone.Step(dt, k * follower.shrink, S, fade * model.set.opacity, win.Handle); back.Step(dt, k * follower.shrink, S, fade * model.set.opacity, win.Handle);
-                yarn.Step(dt, at, m.left, S); yarn.Hide(away); HasYarn = yarn.Present;
+                yard.Step(dt, at, m.left, k, model.Current, win.Handle, away, raised);
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
-                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && !power.Showing && !gone.Open && !back.Open && !ghosts.Showing && follower.anim.rideShow == 0 && follower.anim.act != Act.play;
+                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yard.Busy && !power.Showing && !gone.Open && !back.Open && !ghosts.Showing && follower.anim.rideShow == 0 && follower.anim.act != Act.play;
                 if (script != null) Thread.Sleep(8);
                 else if (follower.anim.act == Act.sleep && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
                 else if (quiet) Thread.Sleep(26);
                 // Over Remote Desktop DwmFlush can take 90 ms, which made the cat jerk along at 11 frames a second. There a plain 8 ms timer is used.
                 else if (remote || Native.DwmFlush() != 0) Thread.Sleep(Math.Max(1, (int)(8 - (clock.Elapsed.TotalSeconds - now) * 1000)));
             }
-            yarn.Remove();
+            yard.Clear();
         }
-    }
-}
-
-/// A ball of yarn that lives on the screen. Drag it, throw it, or let the cat bump into it. Screen pixels, y down.
-sealed class Yarn
-{
-    sealed class Ball : Layer
-    {
-        public Action grab, away; public Ball() : base(true) { }
-        protected override void WndProc(ref Message m) { if (m.Msg == 0x201) grab(); else if (m.Msg == 0x204) { away(); return; } base.WndProc(ref m); }
-    }
-    Ball win; double x, y, vx, vy, spin, lx, ly, S = 1; bool grabbed, gone, hidden; string colour;
-    const double R = 17;
-    public bool Present => win != null;
-    public bool Moving => win != null && (grabbed || M.hypot(vx, vy) > 3);
-
-    public void Toss()
-    {
-        Native.GetCursorPos(out var p); S = Native.Scale(p); gone = hidden = false;
-        if (win == null) win = new Ball { grab = () => { grabbed = true; vx = vy = 0; }, away = () => gone = true };
-        x = lx = p.x; y = ly = p.y; vx = M.random(380, 620) * (M.random(0, 1) < 0.5 ? 1 : -1) * S; vy = M.random(-300, 300) * S;
-        Paint(); win.Show(true); win.Raise();
-    }
-    public void Hide(bool on) { if (win == null || hidden == on) return; hidden = on; win.Show(!on); }
-    public void Remove() { win?.Dispose(); win = null; grabbed = false; }
-
-    public void Step(double dt, Native.POINT p, bool held, double scale)
-    {
-        if (win == null) return;
-        if (gone) { Remove(); return; }
-        double px = (p.x - lx) / dt, py = (p.y - ly) / dt, r = R * S; lx = p.x; ly = p.y; bool was = Moving;
-        if (grabbed)
-        {
-            if (held) { vx += (px - vx) * 0.35; vy += (py - vy) * 0.35; spin += (p.x - x) / r; x = p.x; y = p.y; }
-            else { grabbed = false; double s = M.hypot(vx, vy), top = 1600 * S; if (s > top) { vx *= top / s; vy *= top / s; } }
-        }
-        else
-        {
-            double ox = x - p.x, oy = y - p.y, d = M.hypot(ox, oy), sp = M.hypot(px, py);
-            if (!held && d < r + 4 && sp > 420 * S) { double n = Math.Max(d, 1), push = Math.Min(700 * S, sp * 0.45); vx = ox / n * push * 0.4 + px / sp * push; vy = oy / n * push * 0.4 + py / sp * push; }
-            x += vx * dt; y += vy * dt; spin += vx * dt / r; double f = Math.Exp(-1.5 * dt); vx *= f; vy *= f;
-            if (M.hypot(vx, vy) < 3) vx = vy = 0;
-            var i = new Native.MONITORINFO { size = 40 }; Native.GetMonitorInfo(Native.MonitorFromPoint(new Native.POINT { x = (int)x, y = (int)y }, 2), ref i); var b = i.work;
-            if (x < b.l + r) { x = b.l + r; vx = Math.Abs(vx) * 0.7; } if (x > b.r - r) { x = b.r - r; vx = -Math.Abs(vx) * 0.7; }
-            if (y < b.t + r) { y = b.t + r; vy = Math.Abs(vy) * 0.7; } if (y > b.b - r) { y = b.b - r; vy = -Math.Abs(vy) * 0.7; }
-        }
-        if (Moving || was || colour != Model.Accent) Paint();
-    }
-    void Paint()
-    {
-        colour = Model.Accent; int n = (int)(64 * S); var c = win.Canvas(n, n); c.Clear();
-        using (var g = Graphics.FromImage(c.bmp)) using (var gold = new SolidBrush(Style.Rgb(colour))) using (var ground = new SolidBrush(Color.FromArgb(36, 0, 0, 0)))
-        using (var white = new Pen(Color.White, 4.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var thread = new Pen(gold, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var dark = new Pen(ControlPaint.Dark(Style.Rgb(colour), 0.02f), 1.1f)) using (var clip = new GraphicsPath())
-        {
-            Effects.Setup(g, n, (float)S); const float r = 16;
-            g.FillEllipse(ground, 20, 11, 34, 11);
-            g.DrawBezier(white, 38, 18, 48, 8, 52, 22, 61, 15); g.FillEllipse(Brushes.White, 32 - r - 1.8f, 32 - r - 1.8f, 2 * r + 3.6f, 2 * r + 3.6f); g.DrawBezier(thread, 38, 18, 48, 8, 52, 22, 61, 15);
-            g.FillEllipse(gold, 32 - r, 32 - r, 2 * r, 2 * r);
-            clip.AddEllipse(32 - r + 0.4f, 32 - r + 0.4f, 2 * r - 0.8f, 2 * r - 0.8f); g.SetClip(clip);
-            foreach (var (turn, lines) in new[] { (0.5, 5), (-1.0, 4), (2.2, 4) })
-            {
-                var st = g.Save(); g.TranslateTransform(32, 32); g.RotateTransform((float)((turn - spin) * 57.29578));
-                for (int i = 0; i < lines; i++) { float q = 3 + i * 3.2f; g.DrawBezier(dark, -r, q - 5, -r / 3, q + 3, r * 0.23f, q + 3.7f, r * 0.7f, q - 3); }
-                g.Restore(st);
-            }
-        }
-        win.Present((int)(x - n / 2.0), (int)(y - n / 2.0), 1);
     }
 }

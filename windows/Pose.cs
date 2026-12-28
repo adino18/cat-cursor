@@ -82,6 +82,7 @@ sealed class Animator
     public float toyTime, toyShow;      // it pops in, and shrinks away when play stops
     public Ride ride; public bool riding; public float rideShow, rolled, speed; public V4 warp;     // set by the follower: what carries it, whether it does now, and how fast. rolled: the way it has come
     float lean => clamp(turnRate * 0.14f, -1, 1);
+    public Stage stage; public float leap;      // set by the follower while it plays on the screen, and how high it jumps there
     public Kit kit => new Kit { toy = toy, toyT = toyTime, toyK = toyShow, ride = ride, rideK = rideShow, rolled = rolled, lean = leaning, warp = warp }; float leaning;
 
     public bool finished => act.Duration() is float d && t >= d;
@@ -108,8 +109,9 @@ sealed class Animator
         // While the button is held, freeze the tap at the moment of contact.
         if (held && (act == Act.leftPaw || act == Act.rightPaw || act == Act.bothPaws) && t > 0.16f) t = 0.16f; else t += dt;
         if (act.Duration() is float d && t > d) t = d;
-        if (act == Act.play) toyTime = t;
-        toyShow += ((act == Act.play ? 1 : 0) - toyShow) * (1 - (float)Math.Exp(-(act == Act.play ? 9 : 16) * dt));
+        if (stage != null) { if (act == Act.play) t = stage.t; toy = act == Act.play && stage.trick is Plaything q ? q : stage.skin; toyTime = stage.t; toyShow = stage.inside && (stage.trick == null || act == Act.play) ? 1 : 0; }
+        else if (act == Act.play) toyTime = t;
+        if (stage == null) toyShow += ((act == Act.play ? 1 : 0) - toyShow) * (1 - (float)Math.Exp(-(act == Act.play ? 9 : 16) * dt));
         phase = frac(phase + gait * dt); rolled = (rolled + speed * dt) % (26 * 2 * PI * 36); leaning += (lean - leaning) * (1 - (float)Math.Exp(-10 * dt));      // a whole number of turns for every wheel
         rideShow += ((riding ? 1 : 0) - rideShow) * (1 - (float)Math.Exp(-(riding ? 13 : 15) * dt)); if (!riding && rideShow < 0.01f) rideShow = 0;
         wind += ((act == Act.run ? 1 : act == Act.walk || act == Act.drag ? 0.45f : act == Act.fall ? 0.7f : 0) - wind) * (1 - (float)Math.Exp(-7 * dt));
@@ -125,10 +127,11 @@ sealed class Animator
             case Act.play: rate = 24; break;
         }
         // Whole-body rotations wrap, so unwind them before blending back.
-        if (act != Act.roll && abs(pose.rollY) > PI) { pose.rollY = wrapAngle(pose.rollY); motion.rollY = 0; }
+        bool flips = act == Act.play && toy == Plaything.trampoline;
+        if (act != Act.roll && !flips && abs(pose.rollY) > PI) { pose.rollY = wrapAngle(pose.rollY); motion.rollY = 0; }
         var goal = target();
         Pose.Spring(ref pose, ref motion, goal, rate, min(dt, 0.05f));
-        if (act == Act.roll) { pose.rollY = goal.rollY; motion.rollY = 0; }
+        if (act == Act.roll || flips) { pose.rollY = goal.rollY; motion.rollY = 0; }
         pose.squash = clamp(pose.squash, -0.22f, 0.2f); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck);
         pose.earBack = clamp(pose.earBack, -0.15f, 1);
         if (act != Act.roll) { pose.tailUp = max(-0.35f, pose.tailUp); pose.tailCurl = max(-0.12f, pose.tailCurl); }
@@ -251,6 +254,7 @@ sealed class Animator
             if (time > blinkAt) { p.eyeOpen = 0; }
             if (time > twitchAt) { p.earBack += 0.3f; }
         }
+        p.lift += leap;
         return p;
     }
 
