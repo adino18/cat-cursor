@@ -31,9 +31,8 @@ sealed unsafe class Renderer
     public static Renderer Shared { get { lock (gate) return shared ?? (shared = new Renderer()); } }
     public bool Software { get; private set; }
 
-    IntPtr dev, ctx, vs, ps, edges, plain, cbU, cbP, sparkVs, sparkPs, cbView, cbSparks, blend; Target glow;
-    sealed class Target { public int w, h; public IntPtr tex, rtv, staging, first, firstRtv, firstView; public long used; }      // first: the round before the edges are smoothed
-    readonly List<Target> targets = new List<Target>(); long clock;
+    IntPtr dev, ctx, vs, ps, edges, plain, cbU, cbP, sparkVs, sparkPs, cbView, cbSparks, blend; Target glow, cat;
+    sealed class Target { public int w, h; public IntPtr tex, rtv, staging, first, firstRtv, firstView; }      // first: the round before the edges are smoothed
 
     [StructLayout(LayoutKind.Sequential)] struct Tex2D { public int w, h, mips, array, format, sampleCount, sampleQuality, usage, bind, cpu, misc; }
     [StructLayout(LayoutKind.Sequential)] struct Buf { public int size, usage, bind, cpu, misc, stride; }
@@ -70,8 +69,7 @@ sealed unsafe class Renderer
     static byte[] Code(string name) { using (var r = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) using (var m = new MemoryStream()) { r.CopyTo(m); return m.ToArray(); } }
     void Reset()        // the graphics driver was updated or crashed: start over
     {
-        foreach (var t in targets) Free(t);
-        targets.Clear(); if (glow != null) { Free(glow); glow = null; }
+        if (cat != null) { Free(cat); cat = null; } if (glow != null) { Free(glow); glow = null; }
         Release(ref sparkVs); Release(ref sparkPs); Release(ref cbView); Release(ref cbSparks); Release(ref blend); Release(ref cbU); Release(ref cbP); Release(ref vs); Release(ref plain); Release(ref ps); Release(ref edges); Release(ref ctx); Release(ref dev); Create();
     }
     IntPtr Buffer(int size)
@@ -80,15 +78,13 @@ sealed unsafe class Renderer
         Ok(((delegate* unmanaged[Stdcall]<IntPtr, Buf*, IntPtr, IntPtr*, int>)Fn(dev, 3))(dev, &d, IntPtr.Zero, &p), "Buffer"); return p;
     }
     static void Free(Target t) { Release(ref t.rtv); Release(ref t.tex); Release(ref t.staging); Release(ref t.firstRtv); Release(ref t.firstView); Release(ref t.first); }
+    /// One picture for every size, which only grows. The cat shrinks a little whenever a menu opens, and a new picture for each of those frames made the
+    /// graphics driver set aside more and more memory, which it never gives back. There is room for one pixel more, see Try.
     Target For(int w, int h)
     {
-        var t = targets.Find(x => x.w == w && x.h == h);
-        if (t == null)
-        {
-            if (targets.Count >= 6) { targets.Sort((a, b) => a.used.CompareTo(b.used)); Free(targets[0]); targets.RemoveAt(0); }
-            t = Make(w, h, true); targets.Add(t);
-        }
-        t.used = ++clock; return t;
+        if (cat != null && cat.w > w && cat.h > h) return cat;
+        int cw = Math.Max(w / 256 * 256 + 256, cat?.w ?? 0), ch = Math.Max(h / 256 * 256 + 256, cat?.h ?? 0); if (cat != null) { Free(cat); cat = null; }
+        return cat = Make(cw, ch, true);
     }
     Target Make(int w, int h, bool twice = false)
     {
@@ -133,7 +129,7 @@ sealed unsafe class Renderer
         var update = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, void*, uint, uint, void>)Fn(ctx, 48);
         update(ctx, cbU, 0, IntPtr.Zero, &u, 0, 0); update(ctx, cbP, 0, IntPtr.Zero, pr, 0, 0);
         IntPtr rtv = simple ? t.rtv : t.firstRtv; IntPtr* cbs = stackalloc IntPtr[2]; cbs[0] = cbU; cbs[1] = cbP;
-        var v = new Viewport { w = to.w, h = to.h, max = 1 };
+        var v = new Viewport { w = to.w + 1, h = to.h + 1, max = 1 };        // the second round also looks at the pixel next to the last one
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, IntPtr, void>)Fn(ctx, 33))(ctx, 1, &rtv, IntPtr.Zero);
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, Viewport*, void>)Fn(ctx, 44))(ctx, 1, &v);
         ((delegate* unmanaged[Stdcall]<IntPtr, int, void>)Fn(ctx, 24))(ctx, 4);
@@ -148,8 +144,8 @@ sealed unsafe class Renderer
             ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, void>)Fn(ctx, 8))(ctx, 0, 1, &seen); ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, uint, void>)Fn(ctx, 9))(ctx, edges, IntPtr.Zero, 0);
             ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, void>)Fn(ctx, 13))(ctx, 3, 0); ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, void>)Fn(ctx, 8))(ctx, 0, 1, &none);
         }
-        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, void>)Fn(ctx, 47))(ctx, t.staging, t.tex);
-        Mapped m;
+        var box = new Box { right = to.w, bottom = to.h, back = 1 }; Mapped m;
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, uint, uint, uint, IntPtr, uint, Box*, void>)Fn(ctx, 46))(ctx, t.staging, 0, 0, 0, 0, t.tex, 0, &box);
         if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, int, uint, Mapped*, int>)Fn(ctx, 14))(ctx, t.staging, 0, 1, 0, &m) < 0) return false;
         for (int y = 0; y < to.h; y++) System.Buffer.MemoryCopy((byte*)m.data + y * m.row, (byte*)to.bits + y * to.w * 4, to.w * 4, to.w * 4);
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, void>)Fn(ctx, 15))(ctx, t.staging, 0);

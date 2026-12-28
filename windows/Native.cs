@@ -166,7 +166,7 @@ static class SystemVolume
 {
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerator { }
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IEnumerator { [PreserveSig] int EnumAudioEndpoints(int flow, int mask, out IntPtr list); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IDevice d); }
+    interface IEnumerator { [PreserveSig] int EnumAudioEndpoints(int flow, int mask, out IntPtr list); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IDevice d); [PreserveSig] int GetDevice(IntPtr id, out IntPtr d); [PreserveSig] int RegisterEndpointNotificationCallback(INews n); }
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IDevice { [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -177,17 +177,38 @@ static class SystemVolume
         [PreserveSig] int SetChannelVolumeLevel(int c, float db, IntPtr ctx); [PreserveSig] int SetChannelVolumeLevelScalar(int c, float v, IntPtr ctx); [PreserveSig] int GetChannelVolumeLevel(int c, out float db); [PreserveSig] int GetChannelVolumeLevelScalar(int c, out float v);
         [PreserveSig] int SetMute(bool m, IntPtr ctx); [PreserveSig] int GetMute(out bool m);
     }
-    static IEnumerator all;
+    [ComVisible(true), Guid("7991EEC9-7E89-4D85-8390-6C703CEC60C0"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface INews
+    {
+        [PreserveSig] int State([MarshalAs(UnmanagedType.LPWStr)] string id, int state); [PreserveSig] int Added([MarshalAs(UnmanagedType.LPWStr)] string id); [PreserveSig] int Removed([MarshalAs(UnmanagedType.LPWStr)] string id);
+        [PreserveSig] int Default(int flow, int role, [MarshalAs(UnmanagedType.LPWStr)] string id); [PreserveSig] int Property([MarshalAs(UnmanagedType.LPWStr)] string id, Key key);
+    }
+    [StructLayout(LayoutKind.Sequential)] public struct Key { public Guid set; public int id; }
+    /// Windows tells when other speakers are used, on a thread of its own.
+    [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
+    public sealed class News : INews { public int State(string id, int state) => 0; public int Added(string id) => 0; public int Removed(string id) => 0; public int Default(int flow, int role, string id) { changed = true; return 0; } public int Property(string id, Key key) => 0; }
+
+    // Every time the speakers are asked for, Windows loses a bit of memory. So they are kept, until there are others or they stop answering.
+    [ThreadStatic] static IEnumerator all; [ThreadStatic] static IVolume now; [ThreadStatic] static int again; [ThreadStatic] static bool waiting; static readonly News news = new News(); static volatile bool changed;
     public static float? Read()
     {
         try
         {
-            all = all ?? (IEnumerator)new Enumerator();
-            if (all.GetDefaultAudioEndpoint(0, 1, out var d) != 0) return null;      // no speakers
-            var iid = typeof(IVolume).GUID; int hr = d.Activate(ref iid, 23, IntPtr.Zero, out var o); Marshal.ReleaseComObject(d);
-            if (hr != 0) return null;
-            var v = (IVolume)o; v.GetMute(out var mute); v.GetMasterVolumeLevelScalar(out var x); Marshal.ReleaseComObject(o); return mute ? 0 : x;
+            if (changed) { changed = false; Drop(); waiting = false; }
+            if (now == null)
+            {
+                if (waiting && Environment.TickCount - again < 0) return null;
+                waiting = true; again = Environment.TickCount + 10000;       // no speakers: not again for a while, unless Windows tells of some
+                if (all == null) { all = (IEnumerator)new Enumerator(); all.RegisterEndpointNotificationCallback(news); }
+                if (all.GetDefaultAudioEndpoint(0, 1, out var d) != 0) return null;
+                var iid = typeof(IVolume).GUID; int hr = d.Activate(ref iid, 23, IntPtr.Zero, out var o); Marshal.ReleaseComObject(d);
+                if (hr != 0) return null;
+                now = (IVolume)o; waiting = false;
+            }
+            if (now.GetMute(out var mute) < 0 || now.GetMasterVolumeLevelScalar(out var x) < 0) { Drop(); return null; }
+            return mute ? 0 : x;
         }
-        catch (COMException) { all = null; return null; }
+        catch (Exception e) when (e is COMException || e is InvalidComObjectException || e is InvalidCastException) { now = null; all = null; return null; }
     }
+    static void Drop() { if (now != null) Marshal.ReleaseComObject(now); now = null; }
 }
