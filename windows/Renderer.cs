@@ -46,11 +46,11 @@ sealed unsafe class Renderer
         var id = new Guid("770aae78-f26f-4dba-a829-253c83d1b387"); if (CreateDXGIFactory1(ref id, out var all) < 0) return;
         try
         {
-            byte* d = stackalloc byte[320];         // DXGI_ADAPTER_DESC1: the name comes first, and the last number says whether it is only software
+            byte* d = stackalloc byte[320];         // DXGI_ADAPTER_DESC1: the name, the maker, the device, ..., and whether it is only software. A computer without a card has one by Microsoft that doesn't say so
             for (uint i = 0; ; i++)
             {
                 IntPtr card; if (((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)Fn(all, 12))(all, i, &card) < 0) return;
-                try { if (((delegate* unmanaged[Stdcall]<IntPtr, byte*, int>)Fn(card, 10))(card, d) >= 0 && (*(int*)(d + 304) & 2) == 0 && stop(new string((char*)d, 0, 128).Split('\0')[0].Trim(), card)) return; } finally { Marshal.Release(card); }
+                try { if (((delegate* unmanaged[Stdcall]<IntPtr, byte*, int>)Fn(card, 10))(card, d) >= 0 && (*(int*)(d + 304) & 2) == 0 && !(*(int*)(d + 256) == 0x1414 && *(int*)(d + 260) == 0x8C) && stop(new string((char*)d, 0, 128).Split('\0')[0].Trim(), card)) return; } finally { Marshal.Release(card); }
             }
         }
         finally { Marshal.Release(all); }
